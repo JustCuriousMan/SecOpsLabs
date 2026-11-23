@@ -13,23 +13,155 @@ All four machines share one subnet in your own VPC. Use their **private IPs** to
 
 ## Deploy from your laptop
 
-1. Use your own student AWS account or course sandbox, local working copy, and AWS profile. You need Terraform 1.x, AWS CLI v2, the Session Manager plugin, and an RDP client. The shell examples below use Bash or Zsh and `jq`. Your AWS identity needs permission to manage the EC2/VPC resources, read the public AMI parameters, create and pass the EC2 instance role, and start SSM sessions. The instance profile lets the machines register with SSM. The course account administrator supplies the student-side permissions. [AWS session prerequisites](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-prerequisites.html)
-2. In the target region, create or select an EC2 **RSA key pair** whose PEM private key you hold. Terraform associates this launch key only with the Windows instance so you can decrypt its initial `Administrator` password for RDP. Keep the private key outside the project. [EC2 key pairs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-key-pairs.html)
-3. From the project root, prepare your local settings. Set `student_id`, `key_pair_name`, and optionally `region` in the copied file. The `machines` map controls each instance's image, size, and disk.
+Use your assigned student AWS account or a personal AWS account and a local copy of this project. Your AWS identity needs permission to manage the EC2 and VPC resources, read the public AMI parameters, create and pass the EC2 instance role, and start SSM sessions. The course administrator provides these permissions for student accounts. [AWS session prerequisites](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-prerequisites.html)
+
+### 1. Install the tools
+
+Install Terraform 1.x, AWS CLI v2, and the Session Manager plugin. The Session Manager examples use `jq` on macOS and Linux or built-in JSON parsing on Windows. Use the RDP client listed for your OS to connect to the Windows instance.
+
+**Windows (64-bit, PowerShell).** Use WinGet from Microsoft's App Installer. Run the installers in an administrator PowerShell and follow their prompts. Open a new PowerShell window afterward so it picks up the updated PATH. Windows includes Remote Desktop Connection (`mstsc.exe`). [WinGet setup](https://learn.microsoft.com/en-us/windows/package-manager/winget/) · [AWS CLI installer](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) · [Session Manager installer](https://docs.aws.amazon.com/systems-manager/latest/userguide/install-plugin-windows.html)
+
+```powershell
+winget install --id Hashicorp.Terraform --exact --source winget
+Start-Process msiexec.exe -ArgumentList '/i', 'https://awscli.amazonaws.com/AWSCLIV2.msi' -Wait
+
+$ssmInstaller = Join-Path $env:TEMP 'SessionManagerPluginSetup.exe'
+Invoke-WebRequest -UseBasicParsing -Uri 'https://s3.amazonaws.com/session-manager-downloads/plugin/latest/windows/SessionManagerPluginSetup.exe' -OutFile $ssmInstaller
+Start-Process -FilePath $ssmInstaller -Wait
+```
+
+**macOS 15 or later (Terminal).** If you need Homebrew, install it first and follow the installer's shell setup instructions so `brew` is on your PATH. [Homebrew setup](https://brew.sh/)
+
+```sh
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+Install the lab tools and Windows App for RDP. [Terraform package](https://developer.hashicorp.com/terraform/install) · [Windows App](https://formulae.brew.sh/cask/windows-app)
+
+```sh
+brew tap hashicorp/tap
+brew install hashicorp/tap/terraform awscli jq
+brew install --cask session-manager-plugin windows-app
+```
+
+**Linux (Ubuntu or Debian, x86_64 or ARM64).** These commands install the CLI tools and Remmina with RDP support. For other distributions, use the vendor's Linux packages and your distribution's RDP client. [Terraform packages](https://developer.hashicorp.com/terraform/install) · [AWS CLI installer](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) · [Session Manager packages](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
+
+```sh
+sudo apt update
+sudo apt install -y ca-certificates curl gnupg unzip groff less jq remmina remmina-plugin-rdp
+
+curl -fsSL https://apt.releases.hashicorp.com/gpg |
+  sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+distro_codename=$(. /etc/os-release; printf '%s' "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $distro_codename main" |
+  sudo tee /etc/apt/sources.list.d/hashicorp.list
+sudo apt update
+sudo apt install -y terraform
+
+(
+  set -e
+  cd "$(mktemp -d)"
+  aws_arch=$(uname -m)
+  case "$aws_arch" in
+    x86_64) ssm_arch=ubuntu_64bit ;;
+    aarch64) ssm_arch=ubuntu_arm64 ;;
+  esac
+  curl -fsSLo awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-$aws_arch.zip"
+  unzip -q awscliv2.zip
+  sudo ./aws/install
+  curl -fsSLo session-manager-plugin.deb "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/$ssm_arch/session-manager-plugin.deb"
+  sudo dpkg -i session-manager-plugin.deb
+)
+```
+
+Verify that Terraform reports version 1.x, the AWS CLI reports `aws-cli/2.x`, and the Session Manager plugin prints a version.
+
+```sh
+terraform version
+aws --version
+session-manager-plugin --version
+```
+
+### 2. Create the AWS profile
+
+Choose the instructions for your AWS account. The AWS CLI commands work on Windows, macOS, and Linux.
+
+#### Course AWS account with SSO
+
+Create the `lab2-student` profile using the access portal URL and SSO region from the course administrator. Sign in with your course credentials, then select your assigned account and role. For the default **client region**, enter `eu-central-1` or the region assigned to your lab. Use `json` for the output format. [AWS SSO setup](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html)
+
+```sh
+aws configure sso --profile lab2-student
+aws sso login --profile lab2-student
+```
+
+When your SSO session expires, run `aws sso login --profile lab2-student` again.
+
+#### Personal AWS account without SSO
+
+1. In the AWS console, use an IAM user with the lab permissions listed above. If you need an access key, open **IAM → Users**, choose the user, then select **Security credentials → Create access key → Command Line Interface (CLI)**. Save the access key ID and secret access key securely. [AWS IAM user setup](https://docs.aws.amazon.com/cli/latest/userguide/cli-authentication-user.html)
+2. Create the `lab2-personal` profile. Enter the access key ID and secret access key, your lab region (default `eu-central-1`), and `json` when prompted. [AWS profile and credentials files](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html)
+
+   ```sh
+   aws configure --profile lab2-personal
+   ```
+
+   If your access keys came with a session token, also set `aws_session_token` under `[lab2-personal]` in your shared credentials file. The default path is `%USERPROFILE%\.aws\credentials` on Windows and `~/.aws/credentials` on macOS and Linux. When the credentials expire, rerun `aws configure --profile lab2-personal` with the new keys and replace the token. Keep credentials outside the project.
+
+### 3. Select and verify the profile
+
+In each terminal you use for the lab, clear any previously exported credentials and set `AWS_PROFILE`. The commands below use `lab2-student` for the course account. Substitute `lab2-personal` for a personal account. The AWS CLI and Terraform's AWS provider both use the selected profile. [Terraform AWS provider authentication](https://registry.terraform.io/providers/hashicorp/aws/latest/docs#authentication-and-configuration)
+
+**Windows (PowerShell)**
+
+```powershell
+Remove-Item Env:AWS_DEFAULT_PROFILE, Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY,
+    Env:AWS_SESSION_TOKEN, Env:AWS_SECURITY_TOKEN, Env:AWS_ACCESS_KEY, Env:AWS_SECRET_KEY,
+    Env:AWS_ROLE_ARN, Env:AWS_WEB_IDENTITY_TOKEN_FILE -ErrorAction SilentlyContinue
+$env:AWS_PROFILE = 'lab2-student'
+aws sts get-caller-identity --output table --no-cli-pager
+```
+
+**macOS and Linux (Bash or Zsh)**
+
+```sh
+unset AWS_DEFAULT_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN \
+  AWS_SECURITY_TOKEN AWS_ACCESS_KEY AWS_SECRET_KEY AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE
+export AWS_PROFILE=lab2-student
+aws sts get-caller-identity --output table --no-cli-pager
+```
+
+Check that `Account` and `Arn` match the AWS account and identity you intend to use before running Terraform. Keep using this terminal for Terraform commands. Repeat this step in any new terminal.
+
+### 4. Configure and deploy the lab
+
+In the AWS account you verified and the region you plan to deploy to, create or select an EC2 **RSA key pair** whose PEM private key you hold. Terraform associates this key with the Windows instance so you can decrypt its initial `Administrator` password for RDP. Keep the private key outside the project. [EC2 key pairs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-key-pairs.html)
+
+From the project root, enter `lab2/`. This command works in PowerShell, Bash, and Zsh.
 
 ```sh
 cd lab2
-cp terraform.tfvars.example terraform.tfvars
-export AWS_PROFILE=your-student-profile
-aws sts get-caller-identity
 ```
 
-4. After editing `terraform.tfvars`, deploy from the same directory. The example uses regional AMI lookup parameters. A new image can cause instance replacement on a later plan. For a repeatable course image, append the published parameter version, e.g. `:7` if version 7 is the chosen image in your region. Review replacement actions before applying. [Ubuntu image parameters](https://documentation.ubuntu.com/aws/aws-how-to/instances/build-cloudformation-templates/) · [Windows image parameters](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/finding-an-ami-parameter-store.html)
+Edit the defaults in `variables.tf` for your deployment. If you already have a local `terraform.tfvars`, edit the values there because they override the defaults.
+
+- Set `key_pair_name` to the name of your EC2 key pair and `region` to its region.
+- Set `student_id` to a short identifier for the resource names. Keep the same identifier when working with an existing deployment. Terraform applies the shared `Lab = "SecOps lab"` tag to supported resources.
+- Use the `machines` map to change an instance's image, size, or disk.
+
+The default machine settings use regional AMI lookup parameters. A new image can cause instance replacement on a later plan. For a repeatable course image, append the published parameter version, e.g. `:7` if version 7 is the chosen image in your region. [Ubuntu image parameters](https://documentation.ubuntu.com/aws/aws-how-to/instances/build-cloudformation-templates/) · [Windows image parameters](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/finding-an-ami-parameter-store.html)
+
+Run these commands from `lab2/` in the terminal where you selected the profile.
 
 ```sh
 terraform init
 terraform validate
 terraform plan -out=lab2.tfplan
+```
+
+Review the plan, including any replacement actions. Apply the saved plan in the same terminal once the changes match what you expect.
+
+```sh
 terraform apply lab2.tfplan
 terraform output instances
 ```
@@ -37,6 +169,21 @@ terraform output instances
 ## Connect through Session Manager
 
 In a terminal in `lab2/` with the same AWS profile, load your instance IDs. Wait for the four targets to report `Online`. First boot can take a few minutes.
+
+**Windows (PowerShell)**
+
+```powershell
+$env:AWS_REGION = terraform output -raw region
+$instances = terraform output -json instances | ConvertFrom-Json
+$SOC_ID = $instances.soc.id
+$CALDERA_ID = $instances.caldera.id
+$LINUX_ID = $instances.linux.id
+$WINDOWS_ID = $instances.windows.id
+aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$SOC_ID,$CALDERA_ID,$LINUX_ID,$WINDOWS_ID" `
+    --query 'InstanceInformationList[].[InstanceId,PingStatus]' --output table
+```
+
+**macOS and Linux (Bash or Zsh)**
 
 ```sh
 export AWS_REGION="$(terraform output -raw region)"
@@ -53,6 +200,17 @@ aws ssm describe-instance-information \
 **Shell or PowerShell.** Run `aws ssm start-session --target "$LINUX_ID"` for a Linux shell. Use `"$WINDOWS_ID"` for PowerShell.
 
 **RDP and web consoles.** Define this function in the terminal that has the instance IDs. Keep each tunnel running while using its client. For simultaneous tunnels, initialize the variables and function in each terminal. [AWS port forwarding](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html)
+
+**Windows (PowerShell)**
+
+```powershell
+function forward($Target, $RemotePort, $LocalPort) {
+    aws ssm start-session --target "$Target" --document-name AWS-StartPortForwardingSession `
+        --parameters "portNumber=$RemotePort,localPortNumber=$LocalPort"
+}
+```
+
+**macOS and Linux (Bash or Zsh)**
 
 ```sh
 forward() {
@@ -72,4 +230,12 @@ For RDP, use the local Windows `Administrator` account. In the EC2 console selec
 
 ## Finish the lab
 
-Keep your local state for subsequent sessions. Four running machines consume eight Standard On-Demand vCPUs. Stopping them between classes preserves the disks and their storage charges. Once you have exported your work, run `terraform destroy` from your own `lab2/` directory with the same profile and review the plan. Destruction deletes the lab instances and their root volumes.
+Keep your local state for subsequent sessions. Four running machines consume eight Standard On-Demand vCPUs. Stopping them between classes preserves the disks and their storage charges.
+
+Once you have exported your work, return to the same `lab2/` directory and [select and verify the same AWS profile](#3-select-and-verify-the-profile) you used to deploy. If your SSO session or temporary credentials expired, refresh them first. After verifying the account and identity, run the same command on Windows, macOS, or Linux.
+
+```sh
+terraform destroy
+```
+
+Review the destroy plan before typing `yes`. Destruction deletes the lab instances and their root volumes.

@@ -3,8 +3,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Lab     = "security-operations-2"
-      Student = var.student_id
+      Lab = "SecOps lab"
     }
   }
 }

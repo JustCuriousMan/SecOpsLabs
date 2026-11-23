@@ -30,8 +30,8 @@ Use an existing student-owned RSA key pair in the deployment region to decrypt t
 | File | Responsibility |
 |---|---|
 | `lab2/main.tf` | Only the Terraform required-provider declaration for HashiCorp AWS. |
-| `lab2/providers.tf` | AWS provider configuration, region input, and student tags. |
-| `lab2/terraform.tfvars.example`, `lab2/variables.tf` | Copy the example to local `terraform.tfvars`. Set the student ID, key pair, region, and four machine definitions. Each machine specifies an AMI parameter, instance type, and disk size. |
+| `lab2/providers.tf` | AWS provider configuration, region input, and the shared `Lab = "SecOps lab"` tag. |
+| `lab2/variables.tf` | Defaults for the deployment region, resource name identifier, EC2 key pair, and four machine definitions. An existing local `terraform.tfvars` overrides these defaults. |
 | `lab2/network.tf`, `lab2/iam.tf` | VPC, subnet, routes, access rules, EC2 role and instance profile. |
 | `lab2/instances.tf`, `lab2/modules/ec2/` | Resolve regional Ubuntu and Windows image IDs and call the reusable EC2 module for each role with values from the machine map. Provision an encrypted gp3 root disk and require IMDSv2. |
 | `lab2/outputs.tf` | Region and per-role instance IDs and private IP addresses. |

@@ -1,12 +1,13 @@
 variable "region" {
-  description = "AWS region for this student's deployment."
+  description = "AWS region for this lab deployment."
   type        = string
   default     = "eu-central-1"
 }
 
 variable "student_id" {
-  description = "Short identifier used in resource names and tags."
+  description = "Short identifier used in resource names."
   type        = string
+  default     = "student01"
 
   validation {
     condition     = can(regex("^[a-z0-9][a-z0-9-]{0,23}$", var.student_id))
@@ -17,6 +18,7 @@ variable "student_id" {
 variable "key_pair_name" {
   description = "Name of an existing EC2 RSA key pair in the selected region for decrypting the initial Windows Administrator password."
   type        = string
+  default     = "student01-lab2"
 }
 
 variable "machines" {
