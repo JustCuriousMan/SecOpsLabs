@@ -133,9 +133,77 @@ aws sts get-caller-identity --output table --no-cli-pager
 
 Check that `Account` and `Arn` match the AWS account and identity you intend to use before running Terraform. Keep using this terminal for Terraform commands. Repeat this step in any new terminal.
 
-### 4. Configure and deploy the lab
+### 4. Create the Windows EC2 key pair
 
-In the AWS account you verified and the region you plan to deploy to, create or select an EC2 **RSA key pair** whose PEM private key you hold. Terraform associates this key with the Windows instance so you can decrypt its initial `Administrator` password for RDP. Keep the private key outside the project. [EC2 key pairs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-key-pairs.html)
+The Windows instance uses an EC2 **RSA key pair** so you can decrypt its initial `Administrator` password for RDP. Create the key pair in the AWS account you verified in step 3 and the region you plan to deploy to. The examples use `student01-lab2` in Frankfurt (`eu-central-1`). You can reuse an existing RSA key pair in that account and region if you have the matching `.pem` file.
+
+EC2 provides the private key only when it creates the key pair. Keep the `.pem` file in a private folder outside this project. [AWS key pair creation guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/create-key-pairs.html)
+
+#### AWS console
+
+1. Open the EC2 console in the verified AWS account. Use the region selector to choose **Europe (Frankfurt)** or your chosen deployment region. [EC2 console](https://console.aws.amazon.com/ec2/)
+2. In the left menu, go to **Network & Security → Key Pairs → Create key pair**.
+3. Enter `student01-lab2` or another available **Name**. Choose **RSA** for the key pair type and **.pem** for the private key file format.
+4. Choose **Create key pair**. The browser downloads the private key. Move it to a private folder in your home directory, such as `.ssh`, and record the key pair name and region.
+
+#### AWS CLI
+
+Run the commands in the terminal where you selected and verified `AWS_PROFILE`. Change the region and key name at the top of the example if needed. Creating a key pair requires `ec2:CreateKeyPair`. [AWS CLI key pair guide](https://docs.aws.amazon.com/cli/latest/userguide/cli-services-ec2-keypairs.html)
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+    $region = 'eu-central-1'
+    $keyName = 'student01-lab2'
+    $keyDir = Join-Path $env:USERPROFILE '.ssh'
+    $pemPath = Join-Path $keyDir "$keyName.pem"
+
+    New-Item -ItemType Directory -Path $keyDir -Force -ErrorAction Stop | Out-Null
+    if (Test-Path -LiteralPath $pemPath) {
+        throw "A private key file already exists at $pemPath. Choose an unused key name."
+    }
+
+    $keyMaterial = aws ec2 create-key-pair --region $region --key-name $keyName `
+        --key-type rsa --key-format pem --query 'KeyMaterial' --output text --no-cli-pager
+    if ($LASTEXITCODE -ne 0 -or -not $keyMaterial) {
+        throw 'EC2 key pair creation failed.'
+    }
+    $keyMaterial | Out-File -LiteralPath $pemPath -Encoding ascii -NoClobber -ErrorAction Stop
+}
+```
+
+**macOS and Linux (Bash or Zsh)**
+
+```sh
+(
+  set -euC
+  umask 077
+  region=eu-central-1
+  key_name=student01-lab2
+  key_dir="$HOME/.ssh"
+  pem_path="$key_dir/$key_name.pem"
+
+  mkdir -p "$key_dir"
+  if [ -e "$pem_path" ]; then
+    printf 'A private key file already exists at %s. Choose an unused key name.\n' "$pem_path" >&2
+    exit 1
+  fi
+
+  key_material=$(aws ec2 create-key-pair --region "$region" --key-name "$key_name" \
+    --key-type rsa --key-format pem --query 'KeyMaterial' --output text --no-cli-pager)
+  printf '%s\n' "$key_material" > "$pem_path"
+  chmod 400 "$pem_path"
+)
+```
+
+The CLI examples save `student01-lab2.pem` in the `.ssh` folder in your home directory. For either creation method, you can check the key name and type on the EC2 **Key Pairs** page or run this read-only check with the same name and region. The output should show the key name and `rsa`. [AWS CLI verification reference](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-key-pairs.html)
+
+```sh
+aws ec2 describe-key-pairs --region eu-central-1 --key-names student01-lab2 --query 'KeyPairs[0].[KeyName,KeyType]' --output text --no-cli-pager
+```
+
+### 5. Configure and deploy the lab
 
 From the project root, enter `lab2/`. This command works in PowerShell, Bash, and Zsh.
 
@@ -145,7 +213,7 @@ cd lab2
 
 Edit the defaults in `variables.tf` for your deployment. If you already have a local `terraform.tfvars`, edit the values there because they override the defaults.
 
-- Set `key_pair_name` to the name of your EC2 key pair and `region` to its region.
+- Set `key_pair_name` to the EC2 key pair name from step 4 and `region` to the region where you created it.
 - Set `student_id` to a short identifier for the resource names. Keep the same identifier when working with an existing deployment. Terraform applies the shared `Lab = "SecOps lab"` tag to supported resources.
 - Use the `machines` map to change an instance's image, size, or disk.
 
