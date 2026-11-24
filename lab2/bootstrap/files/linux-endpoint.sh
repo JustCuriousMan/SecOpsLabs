@@ -35,7 +35,9 @@ detect_primary_interface() {
 }
 
 install_suricata() {
-  apt_install suricata
+  # suricata-update is only a Recommends of the suricata package on Debian/Ubuntu, so
+  # apt_install's --no-install-recommends would otherwise leave it uninstalled.
+  apt_install suricata suricata-update
   systemctl stop suricata
 
   local iface
