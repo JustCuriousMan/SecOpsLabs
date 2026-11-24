@@ -15,6 +15,18 @@ resource "aws_subnet" "lab" {
   tags       = { Name = local.name }
 }
 
+locals {
+  # Static addressing: every bootstrap script needs its peers' addresses at plan time
+  # (the Wazuh manager IP, the TheHive proxy IP, ...), so each role gets a fixed host
+  # offset in the subnet instead of waiting on AWS-assigned addresses.
+  addresses = {
+    wazuh   = cidrhost(aws_subnet.lab.cidr_block, 10)
+    thehive = cidrhost(aws_subnet.lab.cidr_block, 11)
+    windows = cidrhost(aws_subnet.lab.cidr_block, 12)
+    linux   = cidrhost(aws_subnet.lab.cidr_block, 13)
+  }
+}
+
 resource "aws_internet_gateway" "lab" {
   vpc_id = aws_vpc.lab.id
   tags   = { Name = local.name }

@@ -1,0 +1,12 @@
+<powershell>
+# Rendered by Terraform. Defines the variables windows-endpoint.ps1 expects, then runs
+# its content inline so the whole thing executes as one EC2Launch user data script.
+$LabName = "${lab_name}"
+$LabHostname = "${lab_hostname}"
+$WazuhVersion = "${wazuh_version}"
+$WazuhManagerIp = "${wazuh_manager_ip}"
+$WazuhAgentName = "${wazuh_agent_name}"
+$SysmonConfigUrl = "${sysmon_config_url}"
+
+${windows_endpoint_ps1}
+</powershell>

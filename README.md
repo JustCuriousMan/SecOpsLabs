@@ -1,15 +1,15 @@
 # Security Operations Lab 2
 
-Run Terraform on your laptop to create your own four-machine lab. The default region is Frankfurt (`eu-central-1`). Version 1 provisions base operating systems and Session Manager connectivity. Application installation is a later phase of the [deployment plan](plan.md).
+Run Terraform on your laptop to create your own four-machine lab. The default region is Frankfurt (`eu-central-1`). A single `terraform apply` provisions the base operating systems, Session Manager connectivity, **and** the application stack from the [deployment plan](plan.md): Wazuh, TheHive, Caldera, Suricata, Sysmon/SysmonForLinux, and the Wazuh-to-TheHive integration all install themselves through EC2 user data on first boot.
 
-| Role | Operating system | Instance | vCPU / RAM | Encrypted gp3 |
-|---|---|---|---|---|
-| `wazuh` · Wazuh all-in-one | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 60 GiB |
-| `thehive` · TheHive and Caldera | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 50 GiB |
-| `windows` | Windows Server 2022 Full Base (Desktop Experience) | `t3a.medium` | 2 / 4 GiB | 50 GiB |
-| `linux` · Suricata endpoint | Ubuntu 24.04 | `t3a.medium` | 2 / 4 GiB | 30 GiB |
+| Role | Operating system | Instance | vCPU / RAM | Encrypted gp3 | Application |
+|---|---|---|---|---|---|
+| `wazuh` | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 60 GiB | Wazuh all-in-one |
+| `thehive` | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 50 GiB | TheHive (Docker Compose) + Caldera |
+| `windows` | Windows Server 2022 Full Base (Desktop Experience) | `t3a.medium` | 2 / 4 GiB | 50 GiB | Wazuh agent + Sysmon |
+| `linux` | Ubuntu 24.04 | `t3a.medium` | 2 / 4 GiB | 30 GiB | Wazuh agent + Suricata + SysmonForLinux |
 
-All four machines share one subnet in your own VPC. Use their **private IPs** to communicate on any protocol or port. The shared security group allows all subnet traffic, and the VPC's default network ACL permits it. Guest firewalls and service listeners still apply. Auto-assigned public IPv4 addresses and an internet gateway provide outbound connectivity. Laptop access goes through Session Manager. The security group has no internet ingress rules.
+All four machines share one subnet in your own VPC, each at a **fixed private IP** (`.10`–`.13`) so the bootstrap scripts can address each other without waiting on AWS-assigned addresses. The shared security group allows all subnet traffic, and the VPC's default network ACL permits it. This is an isolated single-student lab, so guest OS firewalls (`ufw`, Windows Defender Firewall) are left disabled rather than configured — only each service's own listener address (loopback vs. the lab subnet) controls reachability. Auto-assigned public IPv4 addresses and an internet gateway provide outbound connectivity. Laptop access goes through Session Manager. The security group has no internet ingress rules.
 
 ## Deploy from your laptop
 
@@ -230,6 +230,16 @@ aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/noble/stable/c
 aws ssm get-parameter --name /aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base --query 'Parameter.Version' --output text --no-cli-pager
 ```
 
+`variables.tf` also defines the application side, all with working defaults, so
+`terraform.tfvars` does not need to set them: `app_versions` pins Wazuh, TheHive,
+Cassandra, Elasticsearch, nginx, Caldera and `thehive4py`; `wazuh_indexer_heap` and
+`wazuh_retention` size the indexer and cap index growth; `wazuh_thehive_integration`
+controls which alerts reach TheHive; `thehive_organization` names the lab org and its
+accounts; `sysmon_config_urls` points at the two Sysmon profiles. Changing any of these,
+or editing a file under `lab2/bootstrap/`, changes the rendered user data and — because
+`user_data_replace_on_change` is enabled — **replaces the affected instance** on the next
+apply. Review a saved plan before applying for exactly this reason.
+
 Run these commands from `lab2/` in the terminal where you selected the profile.
 
 ```sh
@@ -301,9 +311,11 @@ forward() {
 | Service | Tunnel command | Open on your laptop |
 |---|---|---|
 | Windows Remote Desktop | `forward "$WINDOWS_ID" 3389 13389` | RDP client → `127.0.0.1:13389` |
-| Wazuh, after installation | `forward "$WAZUH_ID" 443 9443` | `https://localhost:9443` |
-| TheHive, after installation | `forward "$THEHIVE_ID" 8443 8443` | `https://localhost:8443` |
-| Caldera, after installation | `forward "$THEHIVE_ID" 8888 8888` | `http://localhost:8888` for an HTTP listener |
+| Wazuh dashboard | `forward "$WAZUH_ID" 443 9443` | `https://localhost:9443` |
+| TheHive | `forward "$THEHIVE_ID" 8443 8443` | `https://localhost:8443` |
+| Caldera | `forward "$THEHIVE_ID" 8888 8888` | `http://localhost:8888` |
+
+Run `terraform output application_urls` for the exact addresses behind each tunnel.
 
 For RDP, use the local Windows `Administrator` account. In the EC2 console select your Windows instance → **Connect** → **RDP client** → **Get password**, then decrypt with your launch key. Alternatively, decrypt it in the terminal that has the instance IDs, using the `.pem` file from step 4. Either method requires `ec2:GetPasswordData`, and the password is available a few minutes after the first boot. For web access, use the actual listener port and scheme once you install the tool. [AWS Windows RDP guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-rdp.html)
 
@@ -318,6 +330,84 @@ aws ec2 get-password-data --instance-id $WINDOWS_ID --priv-launch-key (Join-Path
 ```sh
 aws ec2 get-password-data --instance-id "$WINDOWS_ID" --priv-launch-key "$HOME/.ssh/student01-lab2.pem" --query 'PasswordData' --output text --no-cli-pager
 ```
+
+## Finish configuring the applications
+
+User data installs every application unattended, but a few steps need a human with a
+protected Session Manager shell: nothing that touches credentials is ever written to
+Terraform state, EC2 user data, SSM command text, or logs.
+
+### 1. Wait for bootstrap and check progress
+
+First boot plus application install takes roughly 10–15 minutes on `linux` and
+`windows`, and 15–25 minutes on `wazuh` and `thehive` (Cassandra/Elasticsearch startup
+and, on `thehive`, the one-time Caldera front-end build dominate). Each host writes a
+plain-text progress log you can tail from a Session Manager shell.
+
+```sh
+aws ssm start-session --target "$WAZUH_ID"
+# then, inside the session:
+sudo tail -f /var/log/lab2-bootstrap.log       # live progress
+cat /opt/lab2/inventory.txt                     # versions, heaps, retention, URLs
+```
+
+The same two files exist on `thehive` and `linux`. On `windows`, open a PowerShell
+session and run `Get-Content C:\lab2\bootstrap.log -Tail 40 -Wait` or
+`Get-Content C:\lab2\inventory.txt`. Bootstrap is done once `/opt/lab2/bootstrap.done`
+(or `C:\lab2\bootstrap.done`) exists; the Windows host also reboots once at the end to
+apply its hostname and firewall changes.
+
+### 2. Retrieve generated credentials
+
+Every generated password, organization name, and API key lives only on the host that
+created it, under a directory only root/Administrator can read:
+
+| Host | File | Contents |
+|---|---|---|
+| `wazuh` | `/root/lab2-credentials/credentials.txt` | Wazuh dashboard URL and a pointer to `wazuh-passwords.txt` |
+| `wazuh` | `/root/lab2-credentials/wazuh-passwords.txt` | Every Wazuh indexer/API account, including `admin` |
+| `thehive` | `/root/lab2-credentials/thehive.txt` | TheHive org name, student admin/analyst logins and passwords, the Wazuh service account's API key, and the Caldera red/blue team passwords and API keys |
+
+```sh
+aws ssm start-session --target "$WAZUH_ID"
+sudo cat /root/lab2-credentials/credentials.txt
+```
+
+### 3. Finish the Wazuh → TheHive integration
+
+TheHive generates its own service API key during provisioning; it never crosses the
+subnet or touches a command line. Paste it into the Wazuh manager over a protected
+session instead:
+
+```sh
+aws ssm start-session --target "$THEHIVE_ID"
+sudo cat /root/lab2-credentials/thehive.txt   # copy the thehive_wazuh_service_apikey value
+
+aws ssm start-session --target "$WAZUH_ID"
+sudo lab2-thehive-apikey                      # paste the key when prompted; it is not echoed
+```
+
+The helper restarts `wazuh-manager` and prints where to watch the result:
+`/var/ossec/logs/integrations.log` on `wazuh`. Trigger a qualifying alert (see the
+plan's [acceptance checklist](plan.md#6-later-application-acceptance)) and confirm one
+matching alert appears in TheHive.
+
+### 4. Request and activate TheHive's Community license
+
+This step cannot be automated: StrangeBee issues academic Community licenses through an
+external, approval-based request process. Open the TheHive dashboard, go to the license
+page, and follow the [Community license request guide](https://docs.strangebee.com/thehive/installation/licenses/request-a-community-license/)
+before creating more than the trial's user limit.
+
+### 5. Run the pilot checks
+
+- **Windows event marker:** `C:\lab2\New-Lab2MarkerEvent.ps1` writes the test Application
+  event the plan's acceptance checklist asks for; the Wazuh manager's local rule `100210`
+  matches it.
+- **Suricata:** `sudo cat /opt/lab2/inventory.txt` on `linux` shows the capture interface,
+  `HOME_NET`, the ET Open feed date/checksum, and the loaded rule count.
+- **Caldera:** `forward "$THEHIVE_ID" 8888 8888`, then sign in with the red or blue
+  credentials from `thehive.txt` above.
 
 ## Finish the lab
 

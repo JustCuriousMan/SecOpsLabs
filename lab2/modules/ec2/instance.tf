@@ -6,6 +6,11 @@ resource "aws_instance" "machine" {
   iam_instance_profile        = var.instance_profile_name
   key_name                    = var.key_pair_name
   associate_public_ip_address = true
+  private_ip                  = var.private_ip
+
+  user_data                   = var.user_data
+  user_data_base64            = var.user_data_base64
+  user_data_replace_on_change = var.user_data_replace_on_change
 
   root_block_device {
     volume_type           = "gp3"

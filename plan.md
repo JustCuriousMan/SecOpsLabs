@@ -1,5 +1,20 @@
 # Lab 2 — Terraform deployment plan
 
+> **Implementation status.** Sections 1–5 below are fully implemented in `lab2/`: a
+> single `terraform apply` provisions the infrastructure and bootstraps every
+> application through EC2 user data. Operational steps (waiting for bootstrap,
+> retrieving generated credentials, pasting the TheHive API key, requesting the
+> Community license) are documented in the [student README](README.md#finish-configuring-the-applications),
+> not repeated here. Two decisions made during implementation, beyond what this plan
+> specifies: guest OS firewalls (`ufw`, Windows Defender Firewall) are left disabled
+> rather than configured, since this is an isolated single-student lab and the shared
+> security group already governs subnet reachability; and each host gets a static
+> private IP (`.10`–`.13`) instead of an AWS-assigned one, so bootstrap scripts can
+> address their peers without an ordering dependency. Pinned versions: Wazuh `4.14.10`,
+> TheHive `5.8.2-1` with Cassandra `4.1.12`/Elasticsearch `8.19.25`/nginx `1.31.9`,
+> Caldera `5.3.0`, and `thehive4py` `2.1.0` — all overridable via `app_versions` in
+> `variables.tf`.
+
 Each student deploys and operates a separate four-machine lab from the same Terraform files. The first release creates the AWS infrastructure. Students own their AWS sessions, guest credentials, and local Terraform state. The instructor's existing Wazuh and TheHive deployment establishes an application host size of **2 vCPUs and 8 GiB**.
 
 Wazuh and TheHive each receive one host of that size instead of sharing a single one. Each vendor asks for roughly 8 GiB for its own stack, so a shared host would place five JVM and Node services in one 8 GiB budget and in one burstable CPU credit balance. Two hosts cost the same hourly rate as one application host plus one Caldera host, so the split is free: Caldera moves onto the TheHive host, whose services stay idle between triage exercises. Both vendors also publish ready-made AWS Marketplace images, but those require a manual per-account Marketplace subscription, resolve through image name filters instead of public SSM parameters, and introduce a third guest operating system, so this lab installs both products on its own Ubuntu hosts. [Wazuh quickstart requirements](https://documentation.wazuh.com/current/quickstart.html) · [TheHive system requirements](https://docs.strangebee.com/thehive/installation/system-requirements/)
