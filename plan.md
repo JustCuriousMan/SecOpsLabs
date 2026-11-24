@@ -8,7 +8,7 @@ Each student deploys and operates a separate four-machine lab from the same Terr
 |---|---|---|---|---|---|
 | `soc` | Ubuntu Server 24.04 LTS | `t3a.large` | 2 / 8 GiB | 80 GiB | Wazuh and TheHive together |
 | `caldera` | Ubuntu Server 24.04 LTS | `t3a.large` | 2 / 8 GiB | 30 GiB | Caldera |
-| `windows` | Windows Server 2022 Full Base | `t3a.medium` | 2 / 4 GiB | 50 GiB | Windows endpoint |
+| `windows` | Windows Server 2022 Full Base (Desktop Experience) | `t3a.medium` | 2 / 4 GiB | 50 GiB | Windows endpoint |
 | `linux` | Ubuntu Server 24.04 LTS | `t3a.medium` | 2 / 4 GiB | 30 GiB | Linux endpoint with Suricata |
 
 The region is an input with default `eu-central-1` (Frankfurt). Each student gets one IPv4 VPC (`10.72.0.0/24`), one subnet (`10.72.0.0/26`), one internet gateway, a subnet route table and four EC2 instances. AWS selects the subnet's Availability Zone in the chosen region. Each host gets a private IP and an auto-assigned public IPv4 for egress. Use Terraform outputs for instance IDs and private addresses.
@@ -29,14 +29,14 @@ Use an existing student-owned RSA key pair in the deployment region to decrypt t
 
 | File | Responsibility |
 |---|---|
-| `lab2/main.tf` | Only the Terraform required-provider declaration for HashiCorp AWS. |
-| `lab2/providers.tf` | AWS provider configuration, region input, and the shared `Lab = "SecOps lab"` tag. |
-| `lab2/variables.tf` | Defaults for the deployment region, resource name identifier, EC2 key pair, and four machine definitions. An existing local `terraform.tfvars` overrides these defaults. |
+| `lab2/main.tf` | The Terraform required-provider declaration for HashiCorp AWS, and the AWS provider configuration with the region input and the shared `Lab = "SecOps lab"` default tag. |
+| `lab2/variables.tf` | Defaults for the deployment region, resource name identifier and EC2 key pair, plus the validated type of the machine map. |
+| `lab2/terraform.tfvars` | The four machine definitions, and the student's own region, name identifier and key pair values. |
 | `lab2/network.tf`, `lab2/iam.tf` | VPC, subnet, routes, access rules, EC2 role and instance profile. |
 | `lab2/instances.tf`, `lab2/modules/ec2/` | Resolve regional Ubuntu and Windows image IDs and call the reusable EC2 module for each role with values from the machine map. Provision an encrypted gp3 root disk and require IMDSv2. |
 | `lab2/outputs.tf` | Region and per-role instance IDs and private IP addresses. |
 
-Run the CLI locally with the student's AWS profile. Check the account identity and available quota, initialize, validate, review a saved plan, and apply it. The four machines use **8 Standard On-Demand vCPUs, 260 GiB of gp3, and four public IPv4 addresses per student**. Use a separate working directory and state per stack. Review changes to AMI parameters before a later apply because a new image can replace an instance.
+Run the CLI locally with the student's AWS profile. Check the account identity and available quota, initialize, validate, review a saved plan, and apply it. The four machines use **8 Standard On-Demand vCPUs, 190 GiB of gp3, and four public IPv4 addresses per student**. Use a separate working directory and state per stack. Review changes to AMI parameters before a later apply because a new image can replace an instance.
 
 **Version 1 acceptance in a student account**
 
@@ -108,6 +108,6 @@ Validate the manager configuration before restarting Wazuh. Inspect `/var/ossec/
 
 ## 7. Cost and lifecycle
 
-Budget per student for two Linux large instances, one Linux medium, one license-included Windows medium, four public IPv4 addresses, and 260 GiB of gp3. At $0.005 per public IPv4 address-hour, addressing adds $0.02 per running hour per student. Regional compute rates, scheduled lab hours, EBS retention, snapshots, and surplus CPU credits determine the rest. [VPC prices](https://aws.amazon.com/vpc/pricing/) · [EC2 prices](https://aws.amazon.com/ec2/pricing/on-demand/) · [EBS prices](https://aws.amazon.com/ebs/pricing/)
+Budget per student for two Linux large instances, one Linux medium, one license-included Windows medium, four public IPv4 addresses, and 190 GiB of gp3. At $0.005 per public IPv4 address-hour, addressing adds $0.02 per running hour per student. Regional compute rates, scheduled lab hours, EBS retention, snapshots, and surplus CPU credits determine the rest. [VPC prices](https://aws.amazon.com/vpc/pricing/) · [EC2 prices](https://aws.amazon.com/ec2/pricing/on-demand/) · [EBS prices](https://aws.amazon.com/ebs/pricing/)
 
 Students may stop the instances between sessions to retain their work. Export graded evidence before destroying a stack. Root volumes are deleted on termination. For the later application release, confirm TheHive licensing for separate student installations, record software and ET Open versions, and choose a retention period that covers grading.

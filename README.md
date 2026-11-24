@@ -6,7 +6,7 @@ Run Terraform on your laptop to create your own four-machine lab. The default re
 |---|---|---|---|---|
 | `soc` · Wazuh and TheHive | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 80 GiB |
 | `caldera` | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 30 GiB |
-| `windows` | Windows Server 2022 Desktop Experience | `t3a.medium` | 2 / 4 GiB | 50 GiB |
+| `windows` | Windows Server 2022 Full Base (Desktop Experience) | `t3a.medium` | 2 / 4 GiB | 50 GiB |
 | `linux` · Suricata endpoint | Ubuntu 24.04 | `t3a.medium` | 2 / 4 GiB | 30 GiB |
 
 All four machines share one subnet in your own VPC. Use their **private IPs** to communicate on any protocol or port. The shared security group allows all subnet traffic, and the VPC's default network ACL permits it. Guest firewalls and service listeners still apply. Auto-assigned public IPv4 addresses and an internet gateway provide outbound connectivity. Laptop access goes through Session Manager. The security group has no internet ingress rules.
@@ -133,6 +133,12 @@ aws sts get-caller-identity --output table --no-cli-pager
 
 Check that `Account` and `Arn` match the AWS account and identity you intend to use before running Terraform. Keep using this terminal for Terraform commands. Repeat this step in any new terminal.
 
+Then check your On-Demand vCPU quota in the lab region. The four machines need **8** Standard On-Demand vCPUs, and a new account can have a lower limit. If the reported value is below 8, request an increase in the **Service Quotas** console for *Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances* and wait for approval before applying. [AWS service quotas](https://docs.aws.amazon.com/ec2/latest/instancetypes/ec2-instance-quotas.html)
+
+```sh
+aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --query 'Quota.[QuotaName,Value]' --output text --no-cli-pager
+```
+
 ### 4. Create the Windows EC2 key pair
 
 The Windows instance uses an EC2 **RSA key pair** so you can decrypt its initial `Administrator` password for RDP. Create the key pair in the AWS account you verified in step 3 and the region you plan to deploy to. The examples use `student01-lab2` in Frankfurt (`eu-central-1`). You can reuse an existing RSA key pair in that account and region if you have the matching `.pem` file.
@@ -211,13 +217,18 @@ From the project root, enter `lab2/`. This command works in PowerShell, Bash, an
 cd lab2
 ```
 
-Edit the defaults in `variables.tf` for your deployment. If you already have a local `terraform.tfvars`, edit the values there because they override the defaults.
+Edit `terraform.tfvars` for your deployment. This file ships with the project and holds the four machine definitions along with the values that override the defaults in `variables.tf`.
 
 - Set `key_pair_name` to the EC2 key pair name from step 4 and `region` to the region where you created it.
 - Set `student_id` to a short identifier for the resource names. Keep the same identifier when working with an existing deployment. Terraform applies the shared `Lab = "SecOps lab"` tag to supported resources.
 - Use the `machines` map to change an instance's image, size, or disk.
 
-The default machine settings use regional AMI lookup parameters. A new image can cause instance replacement on a later plan. For a repeatable course image, append the published parameter version, e.g. `:7` if version 7 is the chosen image in your region. [Ubuntu image parameters](https://documentation.ubuntu.com/aws/aws-how-to/instances/build-cloudformation-templates/) · [Windows image parameters](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/finding-an-ami-parameter-store.html)
+The supplied machine settings use regional AMI lookup parameters that always resolve to the current image, so a new release can cause instance replacement on a later plan. For a repeatable course image, append the published parameter version to the parameter name in `machines`, such as `/aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base:73`. Read the current version in your region first. [Ubuntu image parameters](https://documentation.ubuntu.com/aws/aws-how-to/instances/build-cloudformation-templates/) · [Windows image parameters](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/finding-an-ami-parameter-store.html)
+
+```sh
+aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/noble/stable/current/amd64/hvm/ebs-gp3/ami-id --query 'Parameter.Version' --output text --no-cli-pager
+aws ssm get-parameter --name /aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base --query 'Parameter.Version' --output text --no-cli-pager
+```
 
 Run these commands from `lab2/` in the terminal where you selected the profile.
 
@@ -294,7 +305,19 @@ forward() {
 | TheHive, after installation | `forward "$SOC_ID" 8443 8443` | `https://localhost:8443` |
 | Caldera, after installation | `forward "$CALDERA_ID" 8888 8888` | `http://localhost:8888` for an HTTP listener |
 
-For RDP, use the local Windows `Administrator` account. In the EC2 console select your Windows instance → **Connect** → **RDP client** → **Get password**, then decrypt with your launch key. This requires `ec2:GetPasswordData`. For web access, use the actual listener port and scheme once you install the tool. [AWS Windows RDP guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-rdp.html)
+For RDP, use the local Windows `Administrator` account. In the EC2 console select your Windows instance → **Connect** → **RDP client** → **Get password**, then decrypt with your launch key. Alternatively, decrypt it in the terminal that has the instance IDs, using the `.pem` file from step 4. Either method requires `ec2:GetPasswordData`, and the password is available a few minutes after the first boot. For web access, use the actual listener port and scheme once you install the tool. [AWS Windows RDP guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-rdp.html)
+
+**Windows (PowerShell)**
+
+```powershell
+aws ec2 get-password-data --instance-id $WINDOWS_ID --priv-launch-key (Join-Path $env:USERPROFILE '.ssh\student01-lab2.pem') --query 'PasswordData' --output text --no-cli-pager
+```
+
+**macOS and Linux (Bash or Zsh)**
+
+```sh
+aws ec2 get-password-data --instance-id "$WINDOWS_ID" --priv-launch-key "$HOME/.ssh/student01-lab2.pem" --query 'PasswordData' --output text --no-cli-pager
+```
 
 ## Finish the lab
 
