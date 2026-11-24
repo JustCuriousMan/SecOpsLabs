@@ -1,17 +1,17 @@
 #!/bin/bash
 # Wazuh all-in-one host: manager, indexer, dashboard and the TheHive integration.
 set -uo pipefail
-exec > >(tee -a /var/log/lab2-bootstrap.log) 2>&1
+exec > >(tee -a /var/log/lab-bootstrap.log) 2>&1
 
-. /opt/lab2/lab.env
-. /opt/lab2/common.sh
+. /opt/lab/lab.env
+. /opt/lab/common.sh
 
 readonly INSTALL_DIR=/root/wazuh-install
-readonly PASSWORD_FILE="$LAB2_CREDENTIALS/wazuh-passwords.txt"
+readonly PASSWORD_FILE="$LAB_CREDENTIALS/wazuh-passwords.txt"
 readonly OSSEC_CONF=/var/ossec/etc/ossec.conf
 readonly WAZUH_PYTHON=/var/ossec/framework/python/bin/python3
 
-if [ -f "$LAB2_MARKER" ]; then
+if [ -f "$LAB_MARKER" ]; then
   log 'bootstrap already completed, nothing to do'
   exit 0
 fi
@@ -33,7 +33,7 @@ install_wazuh_central() {
   # -i skips the hardware check: the lab host matches the documented minimum exactly.
   bash ./wazuh-install.sh -a -i -v || die 'the Wazuh installation assistant failed'
 
-  install -d -m 0700 "$LAB2_CREDENTIALS"
+  install -d -m 0700 "$LAB_CREDENTIALS"
   tar -xf "$INSTALL_DIR/wazuh-install-files.tar" -O wazuh-install-files/wazuh-passwords.txt \
     >"$PASSWORD_FILE" || die 'could not read the generated Wazuh passwords'
   chmod 0600 "$PASSWORD_FILE"
@@ -66,7 +66,7 @@ wait_for_indexer() {
 # cannot fill the volume of the host.
 apply_index_retention() {
   local password=$1
-  local policy="$LAB2_DIR/ism-policy.json"
+  local policy="$LAB_DIR/ism-policy.json"
 
   cat >"$policy" <<JSON
 {
@@ -126,7 +126,7 @@ XML
 
   cat >>/var/ossec/etc/rules/local_rules.xml <<'XML'
 
-<group name="lab2,sysmon_linux,">
+<group name="lab,sysmon_linux,">
   <rule id="100200" level="2">
     <decoded_as>sysmon-linux</decoded_as>
     <description>Sysmon for Linux event $(sysmon.event_id) on $(hostname)</description>
@@ -148,10 +148,10 @@ XML
   </rule>
 </group>
 
-<group name="lab2,windows,">
+<group name="lab,windows,">
   <rule id="100210" level="5">
     <if_sid>60003</if_sid>
-    <field name="win.system.providerName">^Lab2Marker$</field>
+    <field name="win.system.providerName">^LabMarker$</field>
     <description>Lab marker event from the Windows endpoint: $(win.system.eventID)</description>
   </rule>
 </group>
@@ -171,7 +171,7 @@ install_thehive_integration() {
   retry 5 20 "$WAZUH_PYTHON" -m pip install --no-cache-dir "thehive4py==$THEHIVE4PY_VERSION" ||
     die "could not install thehive4py $THEHIVE4PY_VERSION into the Wazuh interpreter"
 
-  install -o root -g wazuh -m 0750 "$LAB2_DIR/custom-w2thive.py" "$integrations/custom-w2thive.py"
+  install -o root -g wazuh -m 0750 "$LAB_DIR/custom-w2thive.py" "$integrations/custom-w2thive.py"
 
   cat >"$integrations/custom-w2thive" <<WRAPPER
 #!/bin/sh
@@ -217,7 +217,7 @@ if "custom-w2thive" not in config:
         handle.write(config[:index] + block + config[index:])
 PYTHON
 
-  install -m 0750 /dev/stdin /usr/local/sbin/lab2-thehive-apikey <<'HELPER'
+  install -m 0750 /dev/stdin /usr/local/sbin/lab-thehive-apikey <<'HELPER'
 #!/bin/bash
 # Stores TheHive service API key in the Wazuh manager configuration. Run it in a root
 # Session Manager shell and paste the key generated on the TheHive host. The key is read
@@ -293,5 +293,5 @@ pin_wazuh_packages wazuh-manager wazuh-indexer wazuh-dashboard filebeat
 
 store_credential "wazuh dashboard: https://$WAZUH_MANAGER_IP/ user admin, password in $PASSWORD_FILE"
 record "wazuh dashboard: https://$WAZUH_MANAGER_IP/ (admin credentials in $PASSWORD_FILE)"
-record "next step: run lab2-thehive-apikey to store TheHive service API key"
+record "next step: run lab-thehive-apikey to store TheHive service API key"
 finish_bootstrap

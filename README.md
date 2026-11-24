@@ -88,29 +88,29 @@ Choose the instructions for your AWS account. The AWS CLI commands work on Windo
 
 #### Course AWS account with SSO
 
-Create the `lab2-student` profile using the access portal URL and SSO region from the course administrator. Sign in with your course credentials, then select your assigned account and role. For the default **client region**, enter `eu-central-1` or the region assigned to your lab. Use `json` for the output format. [AWS SSO setup](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html)
+Create the `lab-student` profile using the access portal URL and SSO region from the course administrator. Sign in with your course credentials, then select your assigned account and role. For the default **client region**, enter `eu-central-1` or the region assigned to your lab. Use `json` for the output format. [AWS SSO setup](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html)
 
 ```sh
-aws configure sso --profile lab2-student
-aws sso login --profile lab2-student
+aws configure sso --profile lab-student
+aws sso login --profile lab-student
 ```
 
-When your SSO session expires, run `aws sso login --profile lab2-student` again.
+When your SSO session expires, run `aws sso login --profile lab-student` again.
 
 #### Personal AWS account without SSO
 
 1. In the AWS console, use an IAM user with the lab permissions listed above. If you need an access key, open **IAM → Users**, choose the user, then select **Security credentials → Create access key → Command Line Interface (CLI)**. Save the access key ID and secret access key securely. [AWS IAM user setup](https://docs.aws.amazon.com/cli/latest/userguide/cli-authentication-user.html)
-2. Create the `lab2-personal` profile. Enter the access key ID and secret access key, your lab region (default `eu-central-1`), and `json` when prompted. [AWS profile and credentials files](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html)
+2. Create the `lab-personal` profile. Enter the access key ID and secret access key, your lab region (default `eu-central-1`), and `json` when prompted. [AWS profile and credentials files](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html)
 
    ```sh
-   aws configure --profile lab2-personal
+   aws configure --profile lab-personal
    ```
 
-   If your access keys came with a session token, also set `aws_session_token` under `[lab2-personal]` in your shared credentials file. The default path is `%USERPROFILE%\.aws\credentials` on Windows and `~/.aws/credentials` on macOS and Linux. When the credentials expire, rerun `aws configure --profile lab2-personal` with the new keys and replace the token. Keep credentials outside the project.
+   If your access keys came with a session token, also set `aws_session_token` under `[lab-personal]` in your shared credentials file. The default path is `%USERPROFILE%\.aws\credentials` on Windows and `~/.aws/credentials` on macOS and Linux. When the credentials expire, rerun `aws configure --profile lab-personal` with the new keys and replace the token. Keep credentials outside the project.
 
 ### 3. Select and verify the profile
 
-In each terminal you use for the lab, clear any previously exported credentials and set `AWS_PROFILE`. The commands below use `lab2-student` for the course account. Substitute `lab2-personal` for a personal account. The AWS CLI and Terraform's AWS provider both use the selected profile. [Terraform AWS provider authentication](https://registry.terraform.io/providers/hashicorp/aws/latest/docs#authentication-and-configuration)
+In each terminal you use for the lab, clear any previously exported credentials and set `AWS_PROFILE`. The commands below use `lab-student` for the course account. Substitute `lab-personal` for a personal account. The AWS CLI and Terraform's AWS provider both use the selected profile. [Terraform AWS provider authentication](https://registry.terraform.io/providers/hashicorp/aws/latest/docs#authentication-and-configuration)
 
 **Windows (PowerShell)**
 
@@ -118,7 +118,7 @@ In each terminal you use for the lab, clear any previously exported credentials 
 Remove-Item Env:AWS_DEFAULT_PROFILE, Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY,
     Env:AWS_SESSION_TOKEN, Env:AWS_SECURITY_TOKEN, Env:AWS_ACCESS_KEY, Env:AWS_SECRET_KEY,
     Env:AWS_ROLE_ARN, Env:AWS_WEB_IDENTITY_TOKEN_FILE -ErrorAction SilentlyContinue
-$env:AWS_PROFILE = 'lab2-student'
+$env:AWS_PROFILE = 'lab-student'
 aws sts get-caller-identity --output table --no-cli-pager
 ```
 
@@ -127,7 +127,7 @@ aws sts get-caller-identity --output table --no-cli-pager
 ```sh
 unset AWS_DEFAULT_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN \
   AWS_SECURITY_TOKEN AWS_ACCESS_KEY AWS_SECRET_KEY AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE
-export AWS_PROFILE=lab2-student
+export AWS_PROFILE=lab-student
 aws sts get-caller-identity --output table --no-cli-pager
 ```
 
@@ -141,7 +141,7 @@ aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A 
 
 ### 4. Create the Windows EC2 key pair
 
-The Windows instance uses an EC2 **RSA key pair** so you can decrypt its initial `Administrator` password for RDP. Create the key pair in the AWS account you verified in step 3 and the region you plan to deploy to. The examples use `student01-lab2` in Frankfurt (`eu-central-1`). You can reuse an existing RSA key pair in that account and region if you have the matching `.pem` file.
+The Windows instance uses an EC2 **RSA key pair** so you can decrypt its initial `Administrator` password for RDP. Create the key pair in the AWS account you verified in step 3 and the region you plan to deploy to. The examples use `student01-lab` in Frankfurt (`eu-central-1`). You can reuse an existing RSA key pair in that account and region if you have the matching `.pem` file.
 
 EC2 provides the private key only when it creates the key pair. Keep the `.pem` file in a private folder outside this project. [AWS key pair creation guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/create-key-pairs.html)
 
@@ -149,7 +149,7 @@ EC2 provides the private key only when it creates the key pair. Keep the `.pem` 
 
 1. Open the EC2 console in the verified AWS account. Use the region selector to choose **Europe (Frankfurt)** or your chosen deployment region. [EC2 console](https://console.aws.amazon.com/ec2/)
 2. In the left menu, go to **Network & Security → Key Pairs → Create key pair**.
-3. Enter `student01-lab2` or another available **Name**. Choose **RSA** for the key pair type and **.pem** for the private key file format.
+3. Enter `student01-lab` or another available **Name**. Choose **RSA** for the key pair type and **.pem** for the private key file format.
 4. Choose **Create key pair**. The browser downloads the private key. Move it to a private folder in your home directory, such as `.ssh`, and record the key pair name and region.
 
 #### AWS CLI
@@ -161,7 +161,7 @@ Run the commands in the terminal where you selected and verified `AWS_PROFILE`. 
 ```powershell
 & {
     $region = 'eu-central-1'
-    $keyName = 'student01-lab2'
+    $keyName = 'student01-lab'
     $keyDir = Join-Path $env:USERPROFILE '.ssh'
     $pemPath = Join-Path $keyDir "$keyName.pem"
 
@@ -186,7 +186,7 @@ Run the commands in the terminal where you selected and verified `AWS_PROFILE`. 
   set -euC
   umask 077
   region=eu-central-1
-  key_name=student01-lab2
+  key_name=student01-lab
   key_dir="$HOME/.ssh"
   pem_path="$key_dir/$key_name.pem"
 
@@ -203,18 +203,18 @@ Run the commands in the terminal where you selected and verified `AWS_PROFILE`. 
 )
 ```
 
-The CLI examples save `student01-lab2.pem` in the `.ssh` folder in your home directory. For either creation method, you can check the key name and type on the EC2 **Key Pairs** page or run this read-only check with the same name and region. The output should show the key name and `rsa`. [AWS CLI verification reference](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-key-pairs.html)
+The CLI examples save `student01-lab.pem` in the `.ssh` folder in your home directory. For either creation method, you can check the key name and type on the EC2 **Key Pairs** page or run this read-only check with the same name and region. The output should show the key name and `rsa`. [AWS CLI verification reference](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-key-pairs.html)
 
 ```sh
-aws ec2 describe-key-pairs --region eu-central-1 --key-names student01-lab2 --query 'KeyPairs[0].[KeyName,KeyType]' --output text --no-cli-pager
+aws ec2 describe-key-pairs --region eu-central-1 --key-names student01-lab --query 'KeyPairs[0].[KeyName,KeyType]' --output text --no-cli-pager
 ```
 
 ### 5. Configure and deploy the lab
 
-From the project root, enter `lab2/`. This command works in PowerShell, Bash, and Zsh.
+From the project root, enter `lab/`. This command works in PowerShell, Bash, and Zsh.
 
 ```sh
-cd lab2
+cd lab
 ```
 
 Edit `terraform.tfvars` for your deployment. This file ships with the project and holds the four machine definitions along with the values that override the defaults in `variables.tf`.
@@ -236,28 +236,28 @@ Cassandra, Elasticsearch, nginx, Caldera and `thehive4py`; `wazuh_indexer_heap` 
 `wazuh_retention` size the indexer and cap index growth; `wazuh_thehive_integration`
 controls which alerts reach TheHive; `thehive_organization` names the lab org and its
 accounts; `sysmon_config_urls` points at the two Sysmon profiles. Changing any of these,
-or editing a file under `lab2/bootstrap/`, changes the rendered user data and — because
+or editing a file under `lab/bootstrap/`, changes the rendered user data and — because
 `user_data_replace_on_change` is enabled — **replaces the affected instance** on the next
 apply. Review a saved plan before applying for exactly this reason.
 
-Run these commands from `lab2/` in the terminal where you selected the profile.
+Run these commands from `lab/` in the terminal where you selected the profile.
 
 ```sh
 terraform init
 terraform validate
-terraform plan -out=lab2.tfplan
+terraform plan -out=lab.tfplan
 ```
 
 Review the plan, including any replacement actions. Apply the saved plan in the same terminal once the changes match what you expect.
 
 ```sh
-terraform apply lab2.tfplan
+terraform apply lab.tfplan
 terraform output instances
 ```
 
 ## Connect through Session Manager
 
-In a terminal in `lab2/` with the same AWS profile, load your instance IDs. Wait for the four targets to report `Online`. First boot can take a few minutes.
+In a terminal in `lab/` with the same AWS profile, load your instance IDs. Wait for the four targets to report `Online`. First boot can take a few minutes.
 
 **Windows (PowerShell)**
 
@@ -322,13 +322,13 @@ For RDP, use the local Windows `Administrator` account. In the EC2 console selec
 **Windows (PowerShell)**
 
 ```powershell
-aws ec2 get-password-data --instance-id $WINDOWS_ID --priv-launch-key (Join-Path $env:USERPROFILE '.ssh\student01-lab2.pem') --query 'PasswordData' --output text --no-cli-pager
+aws ec2 get-password-data --instance-id $WINDOWS_ID --priv-launch-key (Join-Path $env:USERPROFILE '.ssh\student01-lab.pem') --query 'PasswordData' --output text --no-cli-pager
 ```
 
 **macOS and Linux (Bash or Zsh)**
 
 ```sh
-aws ec2 get-password-data --instance-id "$WINDOWS_ID" --priv-launch-key "$HOME/.ssh/student01-lab2.pem" --query 'PasswordData' --output text --no-cli-pager
+aws ec2 get-password-data --instance-id "$WINDOWS_ID" --priv-launch-key "$HOME/.ssh/student01-lab.pem" --query 'PasswordData' --output text --no-cli-pager
 ```
 
 ## Finish configuring the applications
@@ -347,14 +347,14 @@ plain-text progress log you can tail from a Session Manager shell.
 ```sh
 aws ssm start-session --target "$WAZUH_ID"
 # then, inside the session:
-sudo tail -f /var/log/lab2-bootstrap.log       # live progress
-cat /opt/lab2/inventory.txt                     # versions, heaps, retention, URLs
+sudo tail -f /var/log/lab-bootstrap.log       # live progress
+cat /opt/lab/inventory.txt                     # versions, heaps, retention, URLs
 ```
 
 The same two files exist on `thehive` and `linux`. On `windows`, open a PowerShell
-session and run `Get-Content C:\lab2\bootstrap.log -Tail 40 -Wait` or
-`Get-Content C:\lab2\inventory.txt`. Bootstrap is done once `/opt/lab2/bootstrap.done`
-(or `C:\lab2\bootstrap.done`) exists; the Windows host also reboots once at the end to
+session and run `Get-Content C:\lab\bootstrap.log -Tail 40 -Wait` or
+`Get-Content C:\lab\inventory.txt`. Bootstrap is done once `/opt/lab/bootstrap.done`
+(or `C:\lab\bootstrap.done`) exists; the Windows host also reboots once at the end to
 apply its hostname and firewall changes.
 
 ### 2. Retrieve generated credentials
@@ -364,13 +364,13 @@ created it, under a directory only root/Administrator can read:
 
 | Host | File | Contents |
 |---|---|---|
-| `wazuh` | `/root/lab2-credentials/credentials.txt` | Wazuh dashboard URL and a pointer to `wazuh-passwords.txt` |
-| `wazuh` | `/root/lab2-credentials/wazuh-passwords.txt` | Every Wazuh indexer/API account, including `admin` |
-| `thehive` | `/root/lab2-credentials/thehive.txt` | TheHive org name, student admin/analyst logins and passwords, the Wazuh service account's API key, and the Caldera red/blue team passwords and API keys |
+| `wazuh` | `/root/lab-credentials/credentials.txt` | Wazuh dashboard URL and a pointer to `wazuh-passwords.txt` |
+| `wazuh` | `/root/lab-credentials/wazuh-passwords.txt` | Every Wazuh indexer/API account, including `admin` |
+| `thehive` | `/root/lab-credentials/thehive.txt` | TheHive org name, student admin/analyst logins and passwords, the Wazuh service account's API key, and the Caldera red/blue team passwords and API keys |
 
 ```sh
 aws ssm start-session --target "$WAZUH_ID"
-sudo cat /root/lab2-credentials/credentials.txt
+sudo cat /root/lab-credentials/credentials.txt
 ```
 
 ### 3. Finish the Wazuh → TheHive integration
@@ -381,10 +381,10 @@ session instead:
 
 ```sh
 aws ssm start-session --target "$THEHIVE_ID"
-sudo cat /root/lab2-credentials/thehive.txt   # copy the thehive_wazuh_service_apikey value
+sudo cat /root/lab-credentials/thehive.txt   # copy the thehive_wazuh_service_apikey value
 
 aws ssm start-session --target "$WAZUH_ID"
-sudo lab2-thehive-apikey                      # paste the key when prompted; it is not echoed
+sudo lab-thehive-apikey                      # paste the key when prompted; it is not echoed
 ```
 
 The helper restarts `wazuh-manager` and prints where to watch the result:
@@ -401,10 +401,10 @@ before creating more than the trial's user limit.
 
 ### 5. Run the pilot checks
 
-- **Windows event marker:** `C:\lab2\New-Lab2MarkerEvent.ps1` writes the test Application
+- **Windows event marker:** `C:\lab\New-labMarkerEvent.ps1` writes the test Application
   event the plan's acceptance checklist asks for; the Wazuh manager's local rule `100210`
   matches it.
-- **Suricata:** `sudo cat /opt/lab2/inventory.txt` on `linux` shows the capture interface,
+- **Suricata:** `sudo cat /opt/lab/inventory.txt` on `linux` shows the capture interface,
   `HOME_NET`, the ET Open feed date/checksum, and the loaded rule count.
 - **Caldera:** `forward "$THEHIVE_ID" 8888 8888`, then sign in with the red or blue
   credentials from `thehive.txt` above.
@@ -413,7 +413,7 @@ before creating more than the trial's user limit.
 
 Keep your local state for subsequent sessions. Four running machines consume eight Standard On-Demand vCPUs. Stopping them between classes preserves the disks and their storage charges.
 
-Once you have exported your work, return to the same `lab2/` directory and [select and verify the same AWS profile](#3-select-and-verify-the-profile) you used to deploy. If your SSO session or temporary credentials expired, refresh them first. After verifying the account and identity, run the same command on Windows, macOS, or Linux.
+Once you have exported your work, return to the same `lab/` directory and [select and verify the same AWS profile](#3-select-and-verify-the-profile) you used to deploy. If your SSO session or temporary credentials expired, refresh them first. After verifying the account and identity, run the same command on Windows, macOS, or Linux.
 
 ```sh
 terraform destroy

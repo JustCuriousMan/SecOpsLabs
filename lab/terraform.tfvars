@@ -1,6 +1,6 @@
 availability_zone = "eu-central-1a"
 student_id        = "student01"
-key_pair_name     = "student01-lab2"
+key_pair_name     = "student01-lab"
 
 machines = {
   wazuh = {

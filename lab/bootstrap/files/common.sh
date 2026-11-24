@@ -1,14 +1,14 @@
 #!/bin/bash
 # Helpers shared by the Ubuntu guest bootstrap scripts of the lab.
-# Sourced after /opt/lab2/lab.env, which Terraform renders.
+# Sourced after /opt/lab/lab.env, which Terraform renders.
 
 export DEBIAN_FRONTEND=noninteractive
-readonly LAB2_DIR=/opt/lab2
-readonly LAB2_MARKER="$LAB2_DIR/bootstrap.done"
-readonly LAB2_INVENTORY="$LAB2_DIR/inventory.txt"
-readonly LAB2_CREDENTIALS=/root/lab2-credentials
+readonly LAB_DIR=/opt/lab
+readonly LAB_MARKER="$LAB_DIR/bootstrap.done"
+readonly LAB_INVENTORY="$LAB_DIR/inventory.txt"
+readonly LAB_CREDENTIALS=/root/lab-credentials
 
-log() { printf '[lab2 %s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+log() { printf '[lab %s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
 warn() { log "WARNING: $*"; }
 
@@ -55,23 +55,23 @@ wait_for_http() {
 }
 
 record() {
-  printf '%s\n' "$*" >>"$LAB2_INVENTORY"
+  printf '%s\n' "$*" >>"$LAB_INVENTORY"
   log "$*"
 }
 
 # Keeps the generated service credentials of this host out of Terraform state, user data
 # and outputs. A Session Manager shell as root is the only way to read them.
 store_credential() {
-  install -d -m 0700 "$LAB2_CREDENTIALS"
-  printf '%s\n' "$1" >>"$LAB2_CREDENTIALS/credentials.txt"
-  chmod 0600 "$LAB2_CREDENTIALS/credentials.txt"
+  install -d -m 0700 "$LAB_CREDENTIALS"
+  printf '%s\n' "$1" >>"$LAB_CREDENTIALS/credentials.txt"
+  chmod 0600 "$LAB_CREDENTIALS/credentials.txt"
 }
 
 random_secret() { openssl rand -hex 24; }
 
 set_hostname() {
   local wanted=$1
-  printf 'preserve_hostname: true\n' >/etc/cloud/cloud.cfg.d/99-lab2-hostname.cfg
+  printf 'preserve_hostname: true\n' >/etc/cloud/cloud.cfg.d/99-lab-hostname.cfg
   hostnamectl set-hostname "$wanted"
   if ! grep -qE "^127\.0\.1\.1[[:space:]]+$wanted\$" /etc/hosts; then
     printf '127.0.1.1 %s\n' "$wanted" >>/etc/hosts
@@ -112,13 +112,13 @@ install_sysmon_linux() {
     return 1
   }
 
-  if ! fetch -o "$LAB2_DIR/sysmonconfig-linux.xml" "$SYSMON_CONFIG_URL"; then
+  if ! fetch -o "$LAB_DIR/sysmonconfig-linux.xml" "$SYSMON_CONFIG_URL"; then
     warn 'could not download the Sysmon for Linux configuration'
     return 1
   fi
 
-  if ! sysmon -accepteula -i "$LAB2_DIR/sysmonconfig-linux.xml"; then
-    sysmon -accepteula -c "$LAB2_DIR/sysmonconfig-linux.xml" || {
+  if ! sysmon -accepteula -i "$LAB_DIR/sysmonconfig-linux.xml"; then
+    sysmon -accepteula -c "$LAB_DIR/sysmonconfig-linux.xml" || {
       warn 'could not apply the Sysmon for Linux configuration'
       return 1
     }
@@ -194,5 +194,5 @@ PYTHON
 
 finish_bootstrap() {
   record "bootstrap finished at $(date -u +%FT%TZ)"
-  touch "$LAB2_MARKER"
+  touch "$LAB_MARKER"
 }

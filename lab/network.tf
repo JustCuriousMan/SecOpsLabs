@@ -1,5 +1,5 @@
 locals {
-  name = "lab2-${var.student_id}"
+  name = "lab-${var.student_id}"
 }
 
 resource "aws_vpc" "lab" {

@@ -1,0 +1,33 @@
+#!/bin/bash
+# Rendered by Terraform. Stages the role's bootstrap files under /opt/lab and runs the
+# role script. Each embedded file below came from the matching file() read in apps.tf
+# and is inserted once as plain text, so none of its own $VAR or $${...} characters are
+# reinterpreted by this outer template.
+set -uo pipefail
+
+install -d -m 0755 /opt/lab
+install -d -m 0700 /root/lab-credentials
+
+cat >/opt/lab/lab.env <<'LAB_ENV_EOF'
+${env_content}
+LAB_ENV_EOF
+chmod 0600 /opt/lab/lab.env
+
+cat >/opt/lab/common.sh <<'LAB_COMMON_EOF'
+${common_sh}
+LAB_COMMON_EOF
+chmod 0644 /opt/lab/common.sh
+
+%{ for filename, content in extra_files ~}
+cat >/opt/lab/${filename} <<'LAB_FILE_EOF'
+${content}
+LAB_FILE_EOF
+chmod 0644 /opt/lab/${filename}
+%{ endfor ~}
+
+cat >/opt/lab/${role_script_name} <<'LAB_ROLE_EOF'
+${role_script}
+LAB_ROLE_EOF
+chmod 0700 /opt/lab/${role_script_name}
+
+exec /opt/lab/${role_script_name}

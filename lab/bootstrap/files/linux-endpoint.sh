@@ -1,15 +1,15 @@
 #!/bin/bash
 # Linux endpoint: Suricata on the lab interface, plus the Wazuh agent and Sysmon.
 set -uo pipefail
-exec > >(tee -a /var/log/lab2-bootstrap.log) 2>&1
+exec > >(tee -a /var/log/lab-bootstrap.log) 2>&1
 
-. /opt/lab2/lab.env
-. /opt/lab2/common.sh
+. /opt/lab/lab.env
+. /opt/lab/common.sh
 
 readonly SURICATA_CONFIG=/etc/suricata/suricata.yaml
 readonly SURICATA_RULES=/var/lib/suricata/rules/suricata.rules
 
-if [ -f "$LAB2_MARKER" ]; then
+if [ -f "$LAB_MARKER" ]; then
   log 'bootstrap already completed, nothing to do'
   exit 0
 fi
@@ -44,7 +44,7 @@ install_suricata() {
   iface=$(detect_primary_interface)
   record "suricata capture interface: $iface (from the default route)"
 
-  python3 "$LAB2_DIR/suricata-configure.py" "$SURICATA_CONFIG" \
+  python3 "$LAB_DIR/suricata-configure.py" "$SURICATA_CONFIG" \
     --interface "$iface" \
     --home-net "$LAB_SUBNET_CIDR" \
     --default-rule-path /var/lib/suricata/rules ||
@@ -101,7 +101,7 @@ systemctl restart wazuh-agent
 {
   printf '\n=== suricata startup log (tail) ===\n'
   tail -n 50 /var/log/suricata/suricata.log
-} >>"$LAB2_INVENTORY" 2>&1
+} >>"$LAB_INVENTORY" 2>&1
 
 record "next step: Suricata observes traffic on this host's interface; the Windows endpoint supplies the host-event evidence"
 finish_bootstrap

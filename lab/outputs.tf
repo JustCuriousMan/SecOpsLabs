@@ -13,7 +13,7 @@ output "instances" {
 }
 
 output "application_urls" {
-  description = "Web console addresses once the application bootstrap finishes. Reach them through the SSM port-forwarding tunnels in the README; generated credentials stay on each host under /root/lab2-credentials (or C:\\lab2 on Windows) and are never in Terraform state or outputs."
+  description = "Web console addresses once the application bootstrap finishes. Reach them through the SSM port-forwarding tunnels in the README; generated credentials stay on each host under /root/lab-credentials (or C:\\lab on Windows) and are never in Terraform state or outputs."
   value = {
     wazuh_dashboard = "https://${local.addresses.wazuh}/"
     thehive         = local.thehive_url

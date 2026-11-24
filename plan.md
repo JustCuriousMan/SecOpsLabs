@@ -1,6 +1,6 @@
 # Lab 2 — Terraform deployment plan
 
-> **Implementation status.** Sections 1–5 below are fully implemented in `lab2/`: a
+> **Implementation status.** Sections 1–5 below are fully implemented in `lab/`: a
 > single `terraform apply` provisions the infrastructure and bootstraps every
 > application through EC2 user data. Operational steps (waiting for bootstrap,
 > retrieving generated credentials, pasting the TheHive API key, requesting the
@@ -46,12 +46,12 @@ Use an existing student-owned RSA key pair in the deployment region to decrypt t
 
 | File | Responsibility |
 |---|---|
-| `lab2/main.tf` | The Terraform required-provider declaration for HashiCorp AWS, and the AWS provider configuration with the region input and the shared `Lab = "SecOps lab"` default tag. |
-| `lab2/variables.tf` | Defaults for the deployment region, resource name identifier and EC2 key pair, plus the validated type of the machine map. |
-| `lab2/terraform.tfvars` | The four machine definitions, and the student's own region, name identifier and key pair values. |
-| `lab2/network.tf`, `lab2/iam.tf` | VPC, subnet, routes, access rules, EC2 role and instance profile. |
-| `lab2/instances.tf`, `lab2/modules/ec2/` | Resolve regional Ubuntu and Windows image IDs and call the reusable EC2 module for each role with values from the machine map. Provision an encrypted gp3 root disk and require IMDSv2. |
-| `lab2/outputs.tf` | Region and per-role instance IDs and private IP addresses. |
+| `lab/main.tf` | The Terraform required-provider declaration for HashiCorp AWS, and the AWS provider configuration with the region input and the shared `Lab = "SecOps lab"` default tag. |
+| `lab/variables.tf` | Defaults for the deployment region, resource name identifier and EC2 key pair, plus the validated type of the machine map. |
+| `lab/terraform.tfvars` | The four machine definitions, and the student's own region, name identifier and key pair values. |
+| `lab/network.tf`, `lab/iam.tf` | VPC, subnet, routes, access rules, EC2 role and instance profile. |
+| `lab/instances.tf`, `lab/modules/ec2/` | Resolve regional Ubuntu and Windows image IDs and call the reusable EC2 module for each role with values from the machine map. Provision an encrypted gp3 root disk and require IMDSv2. |
+| `lab/outputs.tf` | Region and per-role instance IDs and private IP addresses. |
 
 Run the CLI locally with the student's AWS profile. Check the account identity and available quota, initialize, validate, review a saved plan, and apply it. The four machines use **8 Standard On-Demand vCPUs, 190 GiB of gp3, and four public IPv4 addresses per student**. Use a separate working directory and state per stack. Review changes to AMI parameters before a later apply because a new image can replace an instance.
 

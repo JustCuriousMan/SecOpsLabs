@@ -18,7 +18,6 @@ variable "student_id" {
 variable "key_pair_name" {
   description = "Name of an existing EC2 RSA key pair in the selected region for decrypting the initial Windows Administrator password."
   type        = string
-  default     = "student01-lab2"
 }
 
 variable "machines" {
@@ -98,9 +97,9 @@ variable "thehive_organization" {
   })
   default = {
     name                 = "SecOps Lab"
-    admin_login          = "student-admin@lab2.local"
-    analyst_login        = "student-analyst@lab2.local"
-    service_login        = "wazuh-service@lab2.local"
+    admin_login          = "student-admin@lab.local"
+    analyst_login        = "student-analyst@lab.local"
+    service_login        = "wazuh-service@lab.local"
     alert_retention_days = 14
   }
 }

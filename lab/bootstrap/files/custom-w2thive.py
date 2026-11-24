@@ -25,7 +25,7 @@ CONFIG_PATH = "/var/ossec/etc/w2thive.json"
 LOG_FORMAT = "%(asctime)s w2thive %(levelname)s %(message)s"
 
 DEFAULTS = {
-    "lab": "lab2",
+    "lab": "lab",
     "min_rule_level": 0,
     "max_suricata_severity": 3,
     "verify_tls": False,
@@ -211,7 +211,7 @@ def main(argv):
 
     if not thive_api_key or thive_api_key == "PENDING":
         logger.error(
-            "no TheHive service API key is configured, run lab2-thehive-apikey as root "
+            "no TheHive service API key is configured, run lab-thehive-apikey as root "
             "on this host to store the key generated on the TheHive host"
         )
         return 0

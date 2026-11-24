@@ -1,7 +1,7 @@
 # Guest application configuration for the later release: Wazuh, TheHive, Caldera,
 # Suricata, the Wazuh-to-TheHive integration, and Sysmon on every host. Each role's
-# user data stages the shared helpers and its own role script under /opt/lab2 (or
-# C:\lab2) and runs it; see bootstrap/*.tftpl and bootstrap/files/.
+# user data stages the shared helpers and its own role script under /opt/lab (or
+# C:\lab) and runs it; see bootstrap/*.tftpl and bootstrap/files/.
 
 locals {
   wazuh_major = regex("^([0-9]+\\.[0-9]+)\\.", var.app_versions.wazuh)[0]

@@ -1,18 +1,18 @@
 #!/bin/bash
 # TheHive + Cassandra + Elasticsearch (Docker Compose) and Caldera on the same host.
 set -uo pipefail
-exec > >(tee -a /var/log/lab2-bootstrap.log) 2>&1
+exec > >(tee -a /var/log/lab-bootstrap.log) 2>&1
 
-. /opt/lab2/lab.env
-. /opt/lab2/common.sh
+. /opt/lab/lab.env
+. /opt/lab/common.sh
 
 readonly THEHIVE_DIR=/opt/thehive
 readonly CALDERA_DIR=/opt/caldera
 readonly SETUP_VENV=/opt/thehive/setup-venv
 readonly THEHIVE_URL=http://127.0.0.1:9000
-readonly THEHIVE_CREDENTIALS="$LAB2_CREDENTIALS/thehive.txt"
+readonly THEHIVE_CREDENTIALS="$LAB_CREDENTIALS/thehive.txt"
 
-if [ -f "$LAB2_MARKER" ]; then
+if [ -f "$LAB_MARKER" ]; then
   log 'bootstrap already completed, nothing to do'
   exit 0
 fi
@@ -82,7 +82,7 @@ generate_proxy_certificate() {
 }
 
 write_thehive_config() {
-  install "$LAB2_DIR/thehive-nginx.conf.template" "$THEHIVE_DIR/nginx/templates/default.conf.template"
+  install "$LAB_DIR/thehive-nginx.conf.template" "$THEHIVE_DIR/nginx/templates/default.conf.template"
 
   local es_password
   es_password=$(random_secret)
@@ -313,17 +313,17 @@ run_thehive_setup() {
 
   wait_for_http "$THEHIVE_URL/api/status" 60 15 || die 'TheHive did not become reachable in time'
 
-  install -d -m 0700 "$LAB2_CREDENTIALS"
-  "$SETUP_VENV/bin/python3" "$LAB2_DIR/thehive-setup.py" \
+  install -d -m 0700 "$LAB_CREDENTIALS"
+  "$SETUP_VENV/bin/python3" "$LAB_DIR/thehive-setup.py" \
     --url "$THEHIVE_URL" \
     --org-name "$THEHIVE_ORG_NAME" \
     --admin-login "$THEHIVE_ADMIN_LOGIN" \
     --analyst-login "$THEHIVE_ANALYST_LOGIN" \
     --service-login "$THEHIVE_WAZUH_SERVICE_LOGIN" \
-    >"$THEHIVE_CREDENTIALS" || die 'thehive-setup.py failed, see /var/log/lab2-bootstrap.log'
+    >"$THEHIVE_CREDENTIALS" || die 'thehive-setup.py failed, see /var/log/lab-bootstrap.log'
   chmod 0600 "$THEHIVE_CREDENTIALS"
   record "thehive organization provisioned: $THEHIVE_ORG_NAME (credentials in $THEHIVE_CREDENTIALS)"
-  record 'next step: paste thehive_wazuh_service_apikey into lab2-thehive-apikey on the wazuh host'
+  record 'next step: paste thehive_wazuh_service_apikey into lab-thehive-apikey on the wazuh host'
 }
 
 install_retention_timer() {
@@ -334,12 +334,12 @@ install_retention_timer() {
     return 1
   }
 
-  install -o root -g root -m 0750 "$LAB2_DIR/thehive-retention.py" /usr/local/sbin/thehive-retention.py
-  install -d -m 0700 /etc/lab2
-  printf '%s\n' "$apikey" >/etc/lab2/thehive-retention.key
-  chmod 0600 /etc/lab2/thehive-retention.key
+  install -o root -g root -m 0750 "$LAB_DIR/thehive-retention.py" /usr/local/sbin/thehive-retention.py
+  install -d -m 0700 /etc/lab
+  printf '%s\n' "$apikey" >/etc/lab/thehive-retention.key
+  chmod 0600 /etc/lab/thehive-retention.key
 
-  cat >/etc/systemd/system/lab2-thehive-retention.service <<SERVICE
+  cat >/etc/systemd/system/lab-thehive-retention.service <<SERVICE
 [Unit]
 Description=Purge TheHive alerts older than the lab retention period
 After=docker.service
@@ -347,13 +347,13 @@ After=docker.service
 [Service]
 Type=oneshot
 ExecStart=$SETUP_VENV/bin/python3 /usr/local/sbin/thehive-retention.py --url $THEHIVE_URL --apikey \${THEHIVE_RETENTION_KEY} --retention-days $THEHIVE_ALERT_RETENTION_DAYS
-EnvironmentFile=/etc/lab2/thehive-retention.env
+EnvironmentFile=/etc/lab/thehive-retention.env
 SERVICE
 
-  printf 'THEHIVE_RETENTION_KEY=%s\n' "$apikey" >/etc/lab2/thehive-retention.env
-  chmod 0600 /etc/lab2/thehive-retention.env
+  printf 'THEHIVE_RETENTION_KEY=%s\n' "$apikey" >/etc/lab/thehive-retention.env
+  chmod 0600 /etc/lab/thehive-retention.env
 
-  cat >/etc/systemd/system/lab2-thehive-retention.timer <<'TIMER'
+  cat >/etc/systemd/system/lab-thehive-retention.timer <<'TIMER'
 [Unit]
 Description=Daily TheHive alert retention
 
@@ -366,8 +366,8 @@ WantedBy=timers.target
 TIMER
 
   systemctl daemon-reload
-  systemctl enable --now lab2-thehive-retention.timer
-  record "alert retention: $THEHIVE_ALERT_RETENTION_DAYS days, enforced daily by lab2-thehive-retention.timer"
+  systemctl enable --now lab-thehive-retention.timer
+  record "alert retention: $THEHIVE_ALERT_RETENTION_DAYS days, enforced daily by lab-thehive-retention.timer"
 }
 
 # Caldera builds its Vue front-end once at install time so the systemd unit only ever
@@ -396,7 +396,7 @@ install_caldera() {
   fi
 
   if [ ! -f "$CALDERA_DIR/conf/local.yml" ]; then
-    install -d -m 0700 "$LAB2_CREDENTIALS"
+    install -d -m 0700 "$LAB_CREDENTIALS"
     local secrets_file="$CALDERA_DIR/conf/local.yml.secrets"
     umask 077
     python3 - "$CALDERA_DIR" <<'PYTHON' >"$secrets_file"
@@ -441,7 +441,7 @@ PYTHON
   chown -R caldera:caldera "$CALDERA_DIR"
   chmod 0600 "$CALDERA_DIR/conf/local.yml"
 
-  cat >/etc/systemd/system/lab2-caldera.service <<SERVICE
+  cat >/etc/systemd/system/lab-caldera.service <<SERVICE
 [Unit]
 Description=MITRE Caldera ($CALDERA_VERSION)
 After=network-online.target
@@ -460,7 +460,7 @@ Restart=on-failure
 WantedBy=multi-user.target
 SERVICE
 
-  cat >/etc/logrotate.d/lab2-caldera <<'LOGROTATE'
+  cat >/etc/logrotate.d/lab-caldera <<'LOGROTATE'
 /var/log/caldera/caldera.log {
   daily
   rotate 5
@@ -473,7 +473,7 @@ SERVICE
 LOGROTATE
 
   systemctl daemon-reload
-  systemctl enable --now lab2-caldera.service
+  systemctl enable --now lab-caldera.service
   record "caldera: $CALDERA_VERSION as a systemd service, UI on 127.0.0.1:8888 (tunnel-only), logs capped at 50M x5"
 }
 
@@ -497,10 +497,10 @@ systemctl restart wazuh-agent
   printf '\n=== docker compose ps (%s) ===\n' "$(date -u +%FT%TZ)"
   (cd "$THEHIVE_DIR" && docker compose ps)
   printf '\n=== caldera service status ===\n'
-  systemctl --no-pager status lab2-caldera.service || true
+  systemctl --no-pager status lab-caldera.service || true
   printf '\n=== memory at idle ===\n'
   free -h
-} >>"$LAB2_INVENTORY" 2>&1
+} >>"$LAB_INVENTORY" 2>&1
 
 record "thehive dashboard: https://$THEHIVE_PRIVATE_IP:8443/ (credentials in $THEHIVE_CREDENTIALS)"
 record "caldera ui: http://127.0.0.1:8888/ over an SSM tunnel (credentials in $THEHIVE_CREDENTIALS)"
