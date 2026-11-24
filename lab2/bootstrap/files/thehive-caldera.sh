@@ -61,6 +61,9 @@ layout_thehive() {
     "$THEHIVE_DIR"/elasticsearch/data "$THEHIVE_DIR"/elasticsearch/logs \
     "$THEHIVE_DIR"/thehive/config "$THEHIVE_DIR"/thehive/data/files "$THEHIVE_DIR"/thehive/logs \
     "$THEHIVE_DIR"/nginx/templates "$THEHIVE_DIR"/nginx/certs
+  # Cassandra runs as user 1000:1000 (see docker-compose.yml below); its image symlinks
+  # /opt/cassandra/logs to /var/log/cassandra, so this bind mount also carries the GC log.
+  chown -R 1000:1000 "$THEHIVE_DIR"/cassandra
   # Elasticsearch's own entrypoint requires this ownership for its bind-mounted data dir.
   chown -R 1000:0 "$THEHIVE_DIR"/elasticsearch
 }
@@ -242,8 +245,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 2G
-    memswap_limit: 2G
+          memory: 1G
+    memswap_limit: 1G
     networks:
       - thehive-network
     ports:
