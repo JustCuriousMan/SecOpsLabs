@@ -10,9 +10,10 @@ resource "aws_vpc" "lab" {
 }
 
 resource "aws_subnet" "lab" {
-  vpc_id     = aws_vpc.lab.id
-  cidr_block = cidrsubnet(aws_vpc.lab.cidr_block, 2, 0)
-  tags       = { Name = local.name }
+  vpc_id            = aws_vpc.lab.id
+  cidr_block        = cidrsubnet(aws_vpc.lab.cidr_block, 2, 0)
+  availability_zone = var.availability_zone
+  tags              = { Name = local.name }
 }
 
 locals {

@@ -1,7 +1,7 @@
-variable "region" {
-  description = "AWS region for this lab deployment."
+variable "availability_zone" {
+  description = "Availability zone for this lab deployment, the lab subnet and its EC2 instances."
   type        = string
-  default     = "eu-central-1"
+  default     = "eu-central-1a"
 }
 
 variable "student_id" {

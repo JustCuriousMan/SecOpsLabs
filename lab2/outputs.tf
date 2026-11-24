@@ -1,5 +1,5 @@
 output "region" {
-  value = var.region
+  value = local.region
 }
 
 output "instances" {
