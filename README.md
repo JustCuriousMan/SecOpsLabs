@@ -4,8 +4,8 @@ Run Terraform on your laptop to create your own four-machine lab. The default re
 
 | Role | Operating system | Instance | vCPU / RAM | Encrypted gp3 |
 |---|---|---|---|---|
-| `soc` · Wazuh and TheHive | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 80 GiB |
-| `caldera` | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 30 GiB |
+| `wazuh` · Wazuh all-in-one | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 60 GiB |
+| `thehive` · TheHive and Caldera | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 50 GiB |
 | `windows` | Windows Server 2022 Full Base (Desktop Experience) | `t3a.medium` | 2 / 4 GiB | 50 GiB |
 | `linux` · Suricata endpoint | Ubuntu 24.04 | `t3a.medium` | 2 / 4 GiB | 30 GiB |
 
@@ -254,11 +254,11 @@ In a terminal in `lab2/` with the same AWS profile, load your instance IDs. Wait
 ```powershell
 $env:AWS_REGION = terraform output -raw region
 $instances = terraform output -json instances | ConvertFrom-Json
-$SOC_ID = $instances.soc.id
-$CALDERA_ID = $instances.caldera.id
+$WAZUH_ID = $instances.wazuh.id
+$THEHIVE_ID = $instances.thehive.id
 $LINUX_ID = $instances.linux.id
 $WINDOWS_ID = $instances.windows.id
-aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$SOC_ID,$CALDERA_ID,$LINUX_ID,$WINDOWS_ID" `
+aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$WAZUH_ID,$THEHIVE_ID,$LINUX_ID,$WINDOWS_ID" `
     --query 'InstanceInformationList[].[InstanceId,PingStatus]' --output table
 ```
 
@@ -267,12 +267,12 @@ aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$SOC_ID,
 ```sh
 export AWS_REGION="$(terraform output -raw region)"
 instance_id() { terraform output -json instances | jq -r --arg role "$1" '.[$role].id'; }
-SOC_ID=$(instance_id soc)
-CALDERA_ID=$(instance_id caldera)
+WAZUH_ID=$(instance_id wazuh)
+THEHIVE_ID=$(instance_id thehive)
 LINUX_ID=$(instance_id linux)
 WINDOWS_ID=$(instance_id windows)
 aws ssm describe-instance-information \
-  --filters "Key=InstanceIds,Values=$SOC_ID,$CALDERA_ID,$LINUX_ID,$WINDOWS_ID" \
+  --filters "Key=InstanceIds,Values=$WAZUH_ID,$THEHIVE_ID,$LINUX_ID,$WINDOWS_ID" \
   --query 'InstanceInformationList[].[InstanceId,PingStatus]' --output table
 ```
 
@@ -301,9 +301,9 @@ forward() {
 | Service | Tunnel command | Open on your laptop |
 |---|---|---|
 | Windows Remote Desktop | `forward "$WINDOWS_ID" 3389 13389` | RDP client → `127.0.0.1:13389` |
-| Wazuh, after installation | `forward "$SOC_ID" 443 9443` | `https://localhost:9443` |
-| TheHive, after installation | `forward "$SOC_ID" 8443 8443` | `https://localhost:8443` |
-| Caldera, after installation | `forward "$CALDERA_ID" 8888 8888` | `http://localhost:8888` for an HTTP listener |
+| Wazuh, after installation | `forward "$WAZUH_ID" 443 9443` | `https://localhost:9443` |
+| TheHive, after installation | `forward "$THEHIVE_ID" 8443 8443` | `https://localhost:8443` |
+| Caldera, after installation | `forward "$THEHIVE_ID" 8888 8888` | `http://localhost:8888` for an HTTP listener |
 
 For RDP, use the local Windows `Administrator` account. In the EC2 console select your Windows instance → **Connect** → **RDP client** → **Get password**, then decrypt with your launch key. Alternatively, decrypt it in the terminal that has the instance IDs, using the `.pem` file from step 4. Either method requires `ec2:GetPasswordData`, and the password is available a few minutes after the first boot. For web access, use the actual listener port and scheme once you install the tool. [AWS Windows RDP guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-rdp.html)
 

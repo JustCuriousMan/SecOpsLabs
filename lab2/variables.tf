@@ -30,7 +30,7 @@ variable "machines" {
   }))
 
   validation {
-    condition     = toset(keys(var.machines)) == toset(["soc", "caldera", "windows", "linux"])
-    error_message = "Supply one machine for each role: soc, caldera, windows and linux."
+    condition     = toset(keys(var.machines)) == toset(["wazuh", "thehive", "windows", "linux"])
+    error_message = "Supply one machine for each role: wazuh, thehive, windows and linux."
   }
 }
