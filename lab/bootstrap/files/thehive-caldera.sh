@@ -147,6 +147,68 @@ stream {
 }
 CONF
 
+  # StrangeBee's logback.xml: rotating application.log (10 MB x 10) plus console output.
+  cat >"$THEHIVE_DIR/thehive/config/logback.xml" <<'LOGBACK'
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration debug="false">
+
+    <conversionRule conversionWord="coloredLevel"
+                    converterClass="play.api.libs.logback.ColoredLevel"/>
+
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>/var/log/thehive/application.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.FixedWindowRollingPolicy">
+            <fileNamePattern>/var/log/thehive/application.%i.log.zip</fileNamePattern>
+            <minIndex>1</minIndex>
+            <maxIndex>10</maxIndex>
+        </rollingPolicy>
+        <triggeringPolicy class="ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy">
+            <maxFileSize>10MB</maxFileSize>
+        </triggeringPolicy>
+        <encoder>
+            <pattern>%date [%level] from %logger in %thread %replace(\(%X{userId}@%X{organisation}\) ){'\(@\)
+                ',''}[%X{kamonTraceId}] %message%n%xException
+            </pattern>
+        </encoder>
+    </appender>
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%date %coloredLevel %logger{15} %replace(\(%X{userId}@%X{organisation}\) ){'\(@\)
+                ',''}[%X{kamonTraceId}] %message%n%xException{10}
+            </pattern>
+        </encoder>
+    </appender>
+
+    <appender name="ASYNCFILE" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="FILE"/>
+    </appender>
+
+    <appender name="ASYNCSTDOUT" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="STDOUT"/>
+    </appender>
+
+    <!-- do not set the following logger to TRACE -->
+    <logger name="org.thp.scalligraph.traversal" level="INFO"/>
+    <logger name="org.reflections.Reflections" level="ERROR"/>
+    <logger name="org.janusgraph.graphdb.database.management.ManagementLogger" level="OFF"/>
+    <logger name="org.janusgraph.graphdb.database.IndexSerializer" level="ERROR"/>
+    <logger name="org.apache.kafka" level="WARN"/>
+    <logger name="org.docx4j" level="WARN"/>
+    <logger name="org.docx4j.model.PropertyResolver" level="OFF" />
+    <!-- Log Elasticsearch requests -->
+    <!--<logger name="org.janusgraph.diskstorage.es.rest.RestElasticSearchClient" level="TRACE"/>-->
+    <logger name="org.thp.scalligraph.models" level="INFO"/>
+    <logger name="org.thp" level="INFO"/>
+
+    <root level="INFO">
+        <appender-ref ref="ASYNCFILE"/>
+        <appender-ref ref="ASYNCSTDOUT"/>
+    </root>
+
+</configuration>
+LOGBACK
+
   chown -R 1000:1000 "$THEHIVE_DIR/thehive"
   chmod 0600 "$THEHIVE_DIR/thehive/config/secret.conf" "$THEHIVE_DIR/thehive/config/index.conf"
 
@@ -205,6 +267,8 @@ services:
       - http.host=0.0.0.0
       - discovery.type=single-node
       - cluster.name=hive
+      - thread_pool.search.queue_size=100000
+      - thread_pool.write.queue_size=100000
       - bootstrap.memory_lock=true
       - xpack.security.enabled=true
       - ELASTIC_PASSWORD=${elasticsearch_password}
@@ -262,7 +326,7 @@ services:
       # the plan's requirement to keep it internal to Compose.
       - '127.0.0.1:9000:9000'
     healthcheck:
-      test: ["CMD-SHELL", "curl -s -f thehive:9000/thehive/api/status || exit 1"]
+      test: ["CMD-SHELL", "curl -s -f thehive:9000/api/status || exit 1"]
       start_period: 120s
       interval: 10s
       timeout: 5s
@@ -311,6 +375,12 @@ start_thehive_stack() {
     warn 'the thehive container did not report running yet'
 }
 
+report_thehive_state() {
+  warn "thehive container: $(docker inspect thehive --format 'status={{.State.Status}} oom_killed={{.State.OOMKilled}} exit_code={{.State.ExitCode}} restarts={{.RestartCount}}' 2>&1)"
+  docker logs --tail 40 thehive 2>&1 | sed 's/^/[thehive] /'
+  dmesg 2>/dev/null | grep -i -E 'out of memory|oom-kill' | tail -5 | sed 's/^/[dmesg] /'
+}
+
 # The setup script needs thehive4py pinned the same as the Wazuh integration; a small
 # venv keeps it off the system interpreter.
 run_thehive_setup() {
@@ -323,6 +393,7 @@ run_thehive_setup() {
 
   wait_for_http "$THEHIVE_URL/api/status" 60 15 || {
     warn 'TheHive did not become reachable in time'
+    report_thehive_state
     return 1
   }
 
