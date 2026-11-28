@@ -84,6 +84,12 @@ generate_proxy_certificate() {
 write_thehive_config() {
   install "$LAB_DIR/thehive-nginx.conf.template" "$THEHIVE_DIR/nginx/templates/default.conf.template"
 
+  # A rerun must keep the Elasticsearch password and TheHive secret the data was created with.
+  if [ -f "$THEHIVE_DIR/.env" ] && [ -f "$THEHIVE_DIR/docker-compose.yml" ]; then
+    log 'thehive configuration already written, keeping it'
+    return 0
+  fi
+
   local es_password
   es_password=$(random_secret)
 
@@ -242,11 +248,13 @@ services:
       - ./thehive/config:/etc/thehive:ro
       - ./thehive/data/files:/opt/thp/thehive/files
       - ./thehive/logs:/var/log/thehive
+    # Must exceed heap (1280M) + metaspace (400m) + code cache (250m) plus thread stacks
+    # and direct buffers, otherwise the kernel OOM-kills the JVM during startup.
     deploy:
       resources:
         limits:
-          memory: 1G
-    memswap_limit: 1G
+          memory: 2560M
+    memswap_limit: 2560M
     networks:
       - thehive-network
     ports:
@@ -293,7 +301,7 @@ networks:
 COMPOSE
 
   record "thehive stack pinned: cassandra $CASSANDRA_IMAGE_VERSION, elasticsearch $ELASTICSEARCH_IMAGE_VERSION, thehive $THEHIVE_IMAGE_VERSION, nginx $NGINX_IMAGE_VERSION"
-  record "heaps: cassandra 1024M/256M, elasticsearch 1G, thehive 1280M (limits 2G/2G/2G, nginx 512M)"
+  record "heaps: cassandra 1024M/256M, elasticsearch 1G, thehive 1280M (limits 2G/2G/2560M, nginx 512M)"
 }
 
 start_thehive_stack() {
@@ -308,10 +316,15 @@ start_thehive_stack() {
 run_thehive_setup() {
   python3 -m venv "$SETUP_VENV"
   "$SETUP_VENV/bin/pip" install --no-cache-dir --upgrade pip >/dev/null
-  "$SETUP_VENV/bin/pip" install --no-cache-dir "thehive4py==$THEHIVE4PY_VERSION" ||
-    die "could not install thehive4py $THEHIVE4PY_VERSION into the setup venv"
+  "$SETUP_VENV/bin/pip" install --no-cache-dir "thehive4py==$THEHIVE4PY_VERSION" || {
+    warn "could not install thehive4py $THEHIVE4PY_VERSION into the setup venv"
+    return 1
+  }
 
-  wait_for_http "$THEHIVE_URL/api/status" 60 15 || die 'TheHive did not become reachable in time'
+  wait_for_http "$THEHIVE_URL/api/status" 60 15 || {
+    warn 'TheHive did not become reachable in time'
+    return 1
+  }
 
   install -d -m 0700 "$LAB_CREDENTIALS"
   "$SETUP_VENV/bin/python3" "$LAB_DIR/thehive-setup.py" \
@@ -320,7 +333,14 @@ run_thehive_setup() {
     --admin-login "$THEHIVE_ADMIN_LOGIN" \
     --analyst-login "$THEHIVE_ANALYST_LOGIN" \
     --service-login "$THEHIVE_WAZUH_SERVICE_LOGIN" \
-    >"$THEHIVE_CREDENTIALS" || die 'thehive-setup.py failed, see /var/log/lab-bootstrap.log'
+    >"$THEHIVE_CREDENTIALS.tmp" || {
+    rm -f "$THEHIVE_CREDENTIALS.tmp"
+    warn 'thehive-setup.py failed, see /var/log/lab-bootstrap.log'
+    return 1
+  }
+  # Append: a rerun reports existing accounts without secrets and must not wipe the originals.
+  cat "$THEHIVE_CREDENTIALS.tmp" >>"$THEHIVE_CREDENTIALS"
+  rm -f "$THEHIVE_CREDENTIALS.tmp"
   chmod 0600 "$THEHIVE_CREDENTIALS"
   record "thehive organization provisioned: $THEHIVE_ORG_NAME (credentials in $THEHIVE_CREDENTIALS)"
   record 'next step: paste thehive_wazuh_service_apikey into lab-thehive-apikey on the wazuh host'
@@ -482,9 +502,11 @@ layout_thehive
 generate_proxy_certificate
 write_thehive_config
 start_thehive_stack
-run_thehive_setup
-install_retention_timer
+thehive_ok=1
+run_thehive_setup && install_retention_timer || thehive_ok=0
 
+# Independent of TheHive's state, so a TheHive failure cannot leave the host without
+# its agent and Caldera.
 install_wazuh_agent
 install_caldera
 
@@ -501,6 +523,10 @@ systemctl restart wazuh-agent
   printf '\n=== memory at idle ===\n'
   free -h
 } >>"$LAB_INVENTORY" 2>&1
+
+if [ "$thehive_ok" -ne 1 ]; then
+  die 'TheHive provisioning failed; fix it and rerun /opt/lab/thehive-caldera.sh (the bootstrap marker was not written)'
+fi
 
 record "thehive dashboard: https://$THEHIVE_PRIVATE_IP:8443/ (credentials in $THEHIVE_CREDENTIALS)"
 record "caldera ui: http://127.0.0.1:8888/ over an SSM tunnel (credentials in $THEHIVE_CREDENTIALS)"
