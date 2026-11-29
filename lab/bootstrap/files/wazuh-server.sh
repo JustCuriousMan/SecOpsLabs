@@ -264,7 +264,7 @@ PYTHON
 
 chown root:wazuh "$config"
 chmod 0640 "$config"
-/var/ossec/bin/wazuh-logtest -t >/dev/null
+/var/ossec/bin/wazuh-analysisd -t
 systemctl restart wazuh-manager
 printf 'Stored the key and restarted wazuh-manager. Watch /var/ossec/logs/integrations.log.\n' >&2
 HELPER
@@ -286,7 +286,7 @@ apply_index_retention "$admin_password"
 install_local_ruleset
 install_thehive_integration
 
-/var/ossec/bin/wazuh-logtest -t >/dev/null || die 'the manager configuration is not valid'
+/var/ossec/bin/wazuh-analysisd -t || die 'the manager configuration is not valid'
 systemctl enable wazuh-manager wazuh-indexer wazuh-dashboard filebeat
 systemctl restart wazuh-manager
 pin_wazuh_packages wazuh-manager wazuh-indexer wazuh-dashboard filebeat
