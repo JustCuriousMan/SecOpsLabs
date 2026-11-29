@@ -9,6 +9,7 @@ exec > >(tee -a /var/log/lab-bootstrap.log) 2>&1
 readonly INSTALL_DIR=/root/wazuh-install
 readonly PASSWORD_FILE="$LAB_CREDENTIALS/wazuh-passwords.txt"
 readonly OSSEC_CONF=/var/ossec/etc/ossec.conf
+readonly INTERNAL_OPTIONS=/var/ossec/etc/internal_options.conf
 readonly WAZUH_PYTHON=/var/ossec/framework/python/bin/python3
 
 if [ -f "$LAB_MARKER" ]; then
@@ -275,6 +276,23 @@ HELPER
   record "thehive integration filters: rule level >= $INTEGRATION_MIN_RULE_LEVEL, suricata severity <= $INTEGRATION_MAX_SURICATA_SEVERITY"
 }
 
+# The Vulnerability Detection module skips the manager host itself unless this internal
+# option is flipped. The manager is restarted at the end of the script.
+enable_manager_vulnerability_scan() {
+  local option=vulnerability-detection.disable_scan_manager
+
+  if grep -q "^$option=" "$INTERNAL_OPTIONS"; then
+    sed -i "s/^$option=.*/$option=0/" "$INTERNAL_OPTIONS"
+  else
+    printf '\n%s=0\n' "$option" >>"$INTERNAL_OPTIONS"
+  fi
+  grep -q "^$option=0$" "$INTERNAL_OPTIONS" || die "could not set $option in $INTERNAL_OPTIONS"
+
+  grep -q '<vulnerability-detection>' "$OSSEC_CONF" ||
+    warn 'no vulnerability-detection block in ossec.conf, the module may be inactive'
+  record 'vulnerability detection: manager host included in scans'
+}
+
 install_wazuh_central
 admin_password=$(indexer_admin_password)
 [ -n "$admin_password" ] || die 'could not determine the indexer admin password'
@@ -285,6 +303,7 @@ apply_index_retention "$admin_password"
 
 install_local_ruleset
 install_thehive_integration
+enable_manager_vulnerability_scan
 
 /var/ossec/bin/wazuh-analysisd -t || die 'the manager configuration is not valid'
 systemctl enable wazuh-manager wazuh-indexer wazuh-dashboard filebeat

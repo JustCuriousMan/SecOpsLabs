@@ -197,7 +197,35 @@ Write-Output "Wrote EventID 1000 from source labMarker to the Application log."
     Write-labRecord "pilot test helper: $helperPath (writes the labMarker marker event)"
 }
 
+# Vulnerability Detection matches the inventory that Syscollector reports, so the module
+# must be on and must send packages and hotfixes. A short interval keeps the first scan
+# within a classroom session; the shipped default is one hour.
+function Enable-labSyscollector {
+    $content = Get-Content -Path $OssecConf -Raw
+    $pattern = '(?s)<wodle name="syscollector">.*?</wodle>'
+    $match = [regex]::Match($content, $pattern)
+    if (-not $match.Success) {
+        Write-labDie "no syscollector block in $OssecConf"
+    }
+
+    $block = $match.Value
+    $block = $block -replace '<disabled>\s*yes\s*</disabled>', '<disabled>no</disabled>'
+    $block = $block -replace '<interval>[^<]*</interval>', '<interval>10m</interval>'
+    $block = $block -replace '<scan_on_start>[^<]*</scan_on_start>', '<scan_on_start>yes</scan_on_start>'
+    foreach ($item in 'os', 'packages', 'hotfixes') {
+        $block = $block -replace "<$item>\s*no\s*</$item>", "<$item>yes</$item>"
+        if ($block -notmatch "<$item>") {
+            $block = $block -replace '</wodle>', "  <$item>yes</$item>`r`n  </wodle>"
+        }
+    }
+
+    $updated = $content.Substring(0, $match.Index) + $block + $content.Substring($match.Index + $match.Length)
+    Set-Content -Path $OssecConf -Value $updated -NoNewline
+    Write-labRecord 'syscollector: packages and hotfixes inventory every 10m (vulnerability detection input)'
+}
+
 Install-labWazuhAgent
+Enable-labSyscollector
 
 Confirm-labDefaultChannel -Channel 'Security'
 Confirm-labDefaultChannel -Channel 'System'

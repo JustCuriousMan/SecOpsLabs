@@ -249,6 +249,7 @@ terraform plan -out=lab.tfplan
 ```
 
 Review the plan, including any replacement actions. Apply the saved plan in the same terminal once the changes match what you expect.
+The terraform command finishes in 3-5 minuets but the whole deployment and configuration takes about 15-20 minutes.
 
 ```sh
 terraform apply lab.tfplan
@@ -293,20 +294,71 @@ aws ssm describe-instance-information \
 **Windows (PowerShell)**
 
 ```powershell
-function forward($Target, $RemotePort, $LocalPort) {
-    aws ssm start-session --target "$Target" --document-name AWS-StartPortForwardingSession `
-        --parameters "portNumber=$RemotePort,localPortNumber=$LocalPort"
+function forward {
+    param(
+        [Parameter(Mandatory)][string]$Target,
+        [Parameter(Mandatory)][int]$RemotePort,
+        [Parameter(Mandatory)][int]$LocalPort
+    )
+
+    $log = Join-Path $env:TEMP "ssm-forward-$LocalPort.log"
+    $err = Join-Path $env:TEMP "ssm-forward-$LocalPort.err.log"
+
+    $proc = Start-Process aws -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput $log -RedirectStandardError $err `
+        -ArgumentList @(
+            'ssm', 'start-session',
+            '--target', $Target,
+            '--document-name', 'AWS-StartPortForwardingSession',
+            '--parameters', "portNumber=$RemotePort,localPortNumber=$LocalPort"
+        )
+
+    Write-Host "Started tunnel on local port $LocalPort with PID $($proc.Id) (log: $log)"
 }
+```
+
+To list background tunnels:
+```powershell
+Get-Job
+```
+
+To terminate the tunnel:
+```powershell
+Stop-Process -Id <PID>
 ```
 
 **macOS and Linux (Bash or Zsh)**
 
 ```sh
 forward() {
-  aws ssm start-session --target "$1" --document-name AWS-StartPortForwardingSession \
-    --parameters "portNumber=$2,localPortNumber=$3"
+  if [[ $# -lt 3 ]]; then
+    echo "Usage: forward <instance-id> <remote-port> <local-port>" >&2
+    return 1
+  fi
+
+  setopt LOCAL_OPTIONS NO_NOTIFY NO_MONITOR
+
+  aws ssm start-session \
+    --target "$1" \
+    --document-name AWS-StartPortForwardingSession \
+    --parameters "portNumber=$2,localPortNumber=$3" \
+    < /dev/null > "/tmp/ssm-forward-$3.log" 2>&1 &
+
+  local pid=$!
+  echo "Started tunnel on local port $3 with PID $pid (log: /tmp/ssm-forward-$3.log)"
 }
 ```
+
+To list background tunnels:
+```sh
+jobs -l
+```
+
+To terminate the tunnel:
+```sh
+kill <PID>
+```
+
 
 | Service | Tunnel command | Open on your laptop |
 |---|---|---|
@@ -337,34 +389,13 @@ User data installs every application unattended, but a few steps need a human wi
 protected Session Manager shell: nothing that touches credentials is ever written to
 Terraform state, EC2 user data, SSM command text, or logs.
 
-### 1. Wait for bootstrap and check progress
-
-First boot plus application install takes roughly 10–15 minutes on `linux` and
-`windows`, and 15–25 minutes on `wazuh` and `thehive` (Cassandra/Elasticsearch startup
-and, on `thehive`, the one-time Caldera front-end build dominate). Each host writes a
-plain-text progress log you can tail from a Session Manager shell.
-
-```sh
-aws ssm start-session --target "$WAZUH_ID"
-# then, inside the session:
-sudo tail -f /var/log/lab-bootstrap.log       # live progress
-cat /opt/lab/inventory.txt                     # versions, heaps, retention, URLs
-```
-
-The same two files exist on `thehive` and `linux`. On `windows`, open a PowerShell
-session and run `Get-Content C:\lab\bootstrap.log -Tail 40 -Wait` or
-`Get-Content C:\lab\inventory.txt`. Bootstrap is done once `/opt/lab/bootstrap.done`
-(or `C:\lab\bootstrap.done`) exists; the Windows host also reboots once at the end to
-apply its hostname and firewall changes.
-
-### 2. Retrieve generated credentials
+### 1. Retrieve generated credentials
 
 Every generated password, organization name, and API key lives only on the host that
 created it, under a directory only root/Administrator can read:
 
 | Host | File | Contents |
 |---|---|---|
-| `wazuh` | `/root/lab-credentials/credentials.txt` | Wazuh dashboard URL and a pointer to `wazuh-passwords.txt` |
 | `wazuh` | `/root/lab-credentials/wazuh-passwords.txt` | Every Wazuh indexer/API account, including `admin` |
 | `thehive` | `/root/lab-credentials/thehive.txt` | TheHive org name, student admin/analyst logins and passwords, the Wazuh service account's API key, and the Caldera red/blue team passwords and API keys |
 
@@ -373,7 +404,7 @@ aws ssm start-session --target "$WAZUH_ID"
 sudo cat /root/lab-credentials/credentials.txt
 ```
 
-### 3. Finish the Wazuh → TheHive integration
+### 2. Finish the Wazuh → TheHive integration
 
 TheHive generates its own service API key during provisioning; it never crosses the
 subnet or touches a command line. Paste it into the Wazuh manager over a protected
@@ -392,20 +423,21 @@ The helper restarts `wazuh-manager` and prints where to watch the result:
 plan's [acceptance checklist](plan.md#6-later-application-acceptance)) and confirm one
 matching alert appears in TheHive.
 
-### 4. Request and activate TheHive's Community license
+### 3. Request and activate TheHive's Community license (optional)
+
+By default the installed TheHive instance gots platinum license which operational for 15 days. If more days are required and redeployment is not possible, the free community license has to be requested and applied as per details below.
 
 This step cannot be automated: StrangeBee issues academic Community licenses through an
 external, approval-based request process. Open the TheHive dashboard, go to the license
 page, and follow the [Community license request guide](https://docs.strangebee.com/thehive/installation/licenses/request-a-community-license/)
 before creating more than the trial's user limit.
 
-### 5. Run the pilot checks
+### 4. Run the pilot checks
 
 - **Windows event marker:** `C:\lab\New-labMarkerEvent.ps1` writes the test Application
   event the plan's acceptance checklist asks for; the Wazuh manager's local rule `100210`
   matches it.
-- **Suricata:** `sudo cat /opt/lab/inventory.txt` on `linux` shows the capture interface,
-  `HOME_NET`, the ET Open feed date/checksum, and the loaded rule count.
+- **Suricata:** Login to the Linux machine and execute `curl -A "BlackSun" http://testmynids.org/uid/index.html`. After that execute `sudo cat /var/log/suricata/eve.json | jq 'select(.event_type=="alert")'` to see the alert for the prohibited user-agent.
 - **Caldera:** `forward "$THEHIVE_ID" 8888 8888`, then sign in with the red or blue
   credentials from `thehive.txt` above.
 
@@ -420,3 +452,24 @@ terraform destroy
 ```
 
 Review the destroy plan before typing `yes`. Destruction deletes the lab instances and their root volumes.
+
+
+## Debugging
+
+First boot plus application install takes roughly 10–15 minutes on `linux` and
+`windows`, and 15–25 minutes on `wazuh` and `thehive` (Cassandra/Elasticsearch startup
+and, on `thehive`, the one-time Caldera front-end build dominate). Each host writes a
+plain-text progress log you can tail from a Session Manager shell.
+
+```sh
+aws ssm start-session --target "$WAZUH_ID"
+# then, inside the session:
+sudo tail -f /var/log/lab-bootstrap.log       # live progress
+cat /opt/lab/inventory.txt                     # versions, heaps, retention, URLs
+```
+
+The same two files exist on `thehive` and `linux`. On `windows`, open a PowerShell
+session and run `Get-Content C:\lab\bootstrap.log -Tail 40 -Wait` or
+`Get-Content C:\lab\inventory.txt`. Bootstrap is done once `/opt/lab/bootstrap.done`
+(or `C:\lab\bootstrap.done`) exists; the Windows host also reboots once at the end to
+apply its hostname and firewall changes.
