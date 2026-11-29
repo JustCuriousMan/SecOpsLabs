@@ -42,15 +42,18 @@ def wait_for_api(api, attempts=60, delay=10):
             time.sleep(delay)
 
 
-def find_profile(api, *name_fragments):
-    """Looks profiles up by substring instead of hardcoding exact predefined-profile
-    casing, which has differed across TheHive releases."""
-    profiles = api.profile.find()
-    for fragment in name_fragments:
-        for profile in profiles:
-            if fragment.lower() in profile["_id"].lower():
-                return profile["_id"]
-    raise LookupError("no profile matches any of: %s" % ", ".join(name_fragments))
+def find_profile(api, *names):
+    """Returns the name of the first predefined profile matching one of the given names.
+
+    TheHive 5 identifies profiles by name in user payloads, while `_id` is an opaque
+    graph id such as "~8200", so matching has to use `name`."""
+    profiles = {profile["name"].lower(): profile["name"] for profile in api.profile.find()}
+    for wanted in names:
+        if wanted.lower() in profiles:
+            return profiles[wanted.lower()]
+    raise LookupError(
+        "no profile named any of: %s (available: %s)" % (", ".join(names), ", ".join(profiles))
+    )
 
 
 def ensure_organisation(api, name, description):

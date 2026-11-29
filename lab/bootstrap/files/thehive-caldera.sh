@@ -26,6 +26,12 @@ apt_install ca-certificates curl gnupg openssl python3 python3-venv python3-yaml
 install_sysmon_linux || warn 'continuing without Sysmon for Linux'
 
 install_docker() {
+  # A rerun must not restart the daemon, which would restart the running TheHive stack.
+  if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+    log "docker already installed: $(docker --version)"
+    return 0
+  fi
+
   install -d -m 0755 /etc/apt/keyrings
   fetch https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
   chmod 0644 /etc/apt/keyrings/docker.gpg
@@ -351,6 +357,9 @@ services:
       # The lab subnet address, not the loopback: the Wazuh integration posts alerts
       # across the subnet, not from a local socket.
       - '${nginx_server_name}:8443:443'
+      # SSM AWS-StartPortForwardingSession dials 127.0.0.1 on this host, so the student's
+      # tunnel to 8443 needs a loopback listener too.
+      - '127.0.0.1:8443:443'
     networks:
       - thehive-network
     deploy:
