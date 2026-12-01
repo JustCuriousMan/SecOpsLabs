@@ -150,9 +150,11 @@ XML
 </group>
 
 <group name="lab,windows,">
+  <!-- Child of 60600, not 60003: the shipped 60600 matches every informational
+       Application event first, and analysisd does not evaluate later siblings. -->
   <rule id="100210" level="5">
-    <if_sid>60003</if_sid>
-    <field name="win.system.providerName">^LabMarker$</field>
+    <if_sid>60600</if_sid>
+    <field name="win.system.providerName">^labMarker$</field>
     <description>Lab marker event from the Windows endpoint: $(win.system.eventID)</description>
   </rule>
 </group>
