@@ -425,7 +425,7 @@ matching alert appears in TheHive.
 
 ### 3. Request and activate TheHive's Community license (optional)
 
-By default the installed TheHive instance gots platinum license which operational for 15 days. If more days are required and redeployment is not possible, the free community license has to be requested and applied as per details below.
+By default the installed TheHive instance used in the lab gets platinum license which operational for 15 days. If more days are required and redeployment is not possible, the free community license has to be requested and applied as per details below.
 
 This step cannot be automated: StrangeBee issues academic Community licenses through an
 external, approval-based request process. Open the TheHive dashboard, go to the license
