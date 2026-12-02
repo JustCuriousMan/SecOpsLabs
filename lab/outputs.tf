@@ -17,6 +17,6 @@ output "application_urls" {
   value = {
     wazuh_dashboard = "https://${local.addresses.wazuh}/"
     thehive         = local.thehive_url
-    caldera         = "http://127.0.0.1:8888/ (loopback on the thehive host, tunnel only)"
+    caldera         = "http://${local.addresses.thehive}:8888/"
   }
 }

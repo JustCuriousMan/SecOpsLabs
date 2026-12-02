@@ -499,19 +499,22 @@ install_caldera() {
     install -d -m 0700 "$LAB_CREDENTIALS"
     local secrets_file="$CALDERA_DIR/conf/local.yml.secrets"
     umask 077
-    python3 - "$CALDERA_DIR" <<'PYTHON' >"$secrets_file"
+    python3 - "$CALDERA_DIR" "$THEHIVE_PRIVATE_IP" <<'PYTHON' >"$secrets_file"
 import secrets
 import sys
 
 import yaml
 
 base_dir = sys.argv[1]
+private_ip = sys.argv[2]
 with open(f"{base_dir}/conf/default.yml", encoding="utf-8") as handle:
     config = yaml.safe_load(handle)
 
-config["host"] = "127.0.0.1"
+# Listen on every interface: the SSM tunnel dials loopback, lab machines use the
+# private address. The security group admits only the lab subnet.
+config["host"] = "0.0.0.0"
 config["port"] = 8888
-config["app.contact.http"] = "http://127.0.0.1:8888"
+config["app.contact.http"] = f"http://{private_ip}:8888"
 config["crypt_salt"] = secrets.token_hex(16)
 config["encryption_key"] = secrets.token_hex(16)
 config["users"] = {
@@ -574,7 +577,7 @@ LOGROTATE
 
   systemctl daemon-reload
   systemctl enable --now lab-caldera.service
-  record "caldera: $CALDERA_VERSION as a systemd service, UI on 127.0.0.1:8888 (tunnel-only), logs capped at 50M x5"
+  record "caldera: $CALDERA_VERSION as a systemd service, UI on 0.0.0.0:8888 (lab subnet and SSM tunnel), agents contact http://$THEHIVE_PRIVATE_IP:8888, logs capped at 50M x5"
 }
 
 install_docker
@@ -609,6 +612,6 @@ if [ "$thehive_ok" -ne 1 ]; then
 fi
 
 record "thehive dashboard: https://$THEHIVE_PRIVATE_IP:8443/ (credentials in $THEHIVE_CREDENTIALS)"
-record "caldera ui: http://127.0.0.1:8888/ over an SSM tunnel (credentials in $THEHIVE_CREDENTIALS)"
+record "caldera ui: http://$THEHIVE_PRIVATE_IP:8888/ from the lab subnet, or http://127.0.0.1:8888/ over an SSM tunnel (credentials in $THEHIVE_CREDENTIALS)"
 record 'community license: request and activate manually, see plan.md section 4'
 finish_bootstrap

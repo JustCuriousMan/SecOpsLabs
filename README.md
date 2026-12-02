@@ -438,7 +438,7 @@ before creating more than the trial's user limit.
   event the plan's acceptance checklist asks for; the Wazuh manager's local rule `100210`
   matches it.
 - **Suricata:** Login to the Linux machine and execute `curl -A "BlackSun" http://testmynids.org/uid/index.html`. After that execute `sudo cat /var/log/suricata/eve.json | jq 'select(.event_type=="alert")'` to see the alert for the prohibited user-agent.
-- **Caldera:** `forward "$THEHIVE_ID" 8888 8888`, then sign in with the red or blue
+- **Caldera:** reachable from any lab machine at `http://10.72.0.11:8888` (use your `thehive` private IP), or from your laptop with `forward "$THEHIVE_ID" 8888 8888`. Sign in with the red or blue
   credentials from `thehive.txt` above.
 
 ## Finish the lab
