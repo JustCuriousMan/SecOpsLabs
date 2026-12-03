@@ -72,6 +72,13 @@ locals {
     for filename in local.bootstrap_files : filename => file("${path.module}/bootstrap/files/${filename}")
   }
 
+  # Custom Caldera abilities and adversaries, keyed "caldera/<kind>/<file>" relative to
+  # /opt/lab; thehive-caldera.sh copies them into /opt/caldera/data.
+  caldera_files = {
+    for file_path in fileset("${path.module}/bootstrap/files", "caldera/{abilities,adversaries}/*.yml") :
+    file_path => file("${path.module}/bootstrap/files/${file_path}")
+  }
+
   role_script_name = {
     wazuh   = "wazuh-server.sh"
     thehive = "thehive-caldera.sh"
@@ -82,11 +89,11 @@ locals {
   # staged alongside it.
   extra_files = {
     wazuh = { "custom-w2thive.py" = local.bootstrap_file_contents["custom-w2thive.py"] }
-    thehive = {
+    thehive = merge(local.caldera_files, {
       "thehive-nginx.conf.template" = local.bootstrap_file_contents["thehive-nginx.conf.template"]
       "thehive-setup.py"            = local.bootstrap_file_contents["thehive-setup.py"]
       "thehive-retention.py"        = local.bootstrap_file_contents["thehive-retention.py"]
-    }
+    })
     linux = { "suricata-configure.py" = local.bootstrap_file_contents["suricata-configure.py"] }
   }
 

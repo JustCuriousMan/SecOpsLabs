@@ -1,0 +1,36 @@
+- tactic: discovery
+  technique_name: 'Process Discovery'
+  technique_id: T1057
+  name: Lab - Process Discovery - ps
+  description: 'Utilize ps to identify processes.
+
+
+    Upon successful execution, sh will execute ps and output to /tmp/loot.txt.
+
+    '
+  executors:
+  - name: sh
+    platform: linux
+    command: ps >> /tmp/staged/loot.txt; ps aux >> /tmp/staged/loot.txt
+    code: null
+    language: null
+    build_target: null
+    payloads: []
+    uploads: []
+    timeout: 60
+    parsers: []
+    cleanup:
+    - rm /tmp/staged/loot.txt
+    variations: []
+    additional_info: {}
+  requirements: []
+  privilege: ''
+  repeatable: false
+  buckets:
+  - discovery
+  additional_info: {}
+  access: {}
+  singleton: false
+  plugin: atomic
+  delete_payload: true
+  id: 5f15605af1c5d84456f2597e177d8206

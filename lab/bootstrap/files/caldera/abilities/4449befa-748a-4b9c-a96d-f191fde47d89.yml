@@ -1,0 +1,41 @@
+- tactic: collection
+  technique_name: 'Data Staged: Local Data Staging'
+  technique_id: T1074.001
+  name: Lab - Create staging directory
+  description: create a directory for exfil staging
+  executors:
+  - name: sh
+    platform: linux
+    command: mkdir -p /tmp/staged && echo /tmp/staged
+    code: null
+    language: null
+    build_target: null
+    payloads: []
+    uploads: []
+    timeout: 60
+    parsers:
+    - module: plugins.stockpile.app.parsers.basic
+      parserconfigs:
+      - source: host.dir.staged
+        edge: ''
+        target: ''
+        custom_parser_vals: {}
+    cleanup:
+    - rm -rf /tmp/staged
+    variations: []
+    additional_info: {}
+    cleanup:
+    - Remove-Item -Path "staged" -recurse
+    variations: []
+    additional_info: {}
+  requirements: []
+  privilege: ''
+  repeatable: false
+  buckets:
+  - collection
+  additional_info: {}
+  access: {}
+  singleton: false
+  plugin: stockpile
+  delete_payload: true
+  id: 4449befa-748a-4b9c-a96d-f191fde47d89

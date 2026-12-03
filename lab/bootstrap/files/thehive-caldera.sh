@@ -532,6 +532,16 @@ install_caldera() {
       die "could not clone caldera $CALDERA_VERSION"
   fi
 
+  # Custom abilities and adversaries staged by the bootstrap template; Caldera loads
+  # data/abilities and data/adversaries recursively at start-up.
+  local kind
+  for kind in abilities adversaries; do
+    install -d -m 0755 "$CALDERA_DIR/data/$kind"
+    cp -f /opt/lab/caldera/"$kind"/*.yml "$CALDERA_DIR/data/$kind/" ||
+      die "could not install the custom caldera $kind"
+  done
+  record 'caldera: custom abilities and adversaries installed into /opt/caldera/data'
+
   python3 -m venv "$CALDERA_DIR/venv"
   "$CALDERA_DIR/venv/bin/pip" install --no-cache-dir --upgrade pip >/dev/null
   "$CALDERA_DIR/venv/bin/pip" install --no-cache-dir -r "$CALDERA_DIR/requirements.txt" ||

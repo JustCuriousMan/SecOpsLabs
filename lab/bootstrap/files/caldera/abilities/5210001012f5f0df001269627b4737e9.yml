@@ -1,0 +1,35 @@
+- tactic: discovery
+  technique_name: 'System Owner/User Discovery'
+  technique_id: T1033
+  name: Lab - System Owner/User Discovery
+  description: 'Identify System owner or users on an endpoint
+
+
+    Upon successful execution, sh will stdout list of usernames.
+
+    '
+  executors:
+  - name: sh
+    platform: linux
+    command: users; w; who
+    code: null
+    language: null
+    build_target: null
+    payloads: []
+    uploads: []
+    timeout: 60
+    parsers: []
+    cleanup: []
+    variations: []
+    additional_info: {}
+  requirements: []
+  privilege: ''
+  repeatable: false
+  buckets:
+  - discovery
+  additional_info: {}
+  access: {}
+  singleton: false
+  plugin: atomic
+  delete_payload: true
+  id: 5210001012f5f0df001269627b4737e9

@@ -19,6 +19,7 @@ LAB_COMMON_EOF
 chmod 0644 /opt/lab/common.sh
 
 %{ for filename, content in extra_files ~}
+install -d -m 0755 "$(dirname /opt/lab/${filename})"
 cat >/opt/lab/${filename} <<'LAB_FILE_EOF'
 ${content}
 LAB_FILE_EOF
