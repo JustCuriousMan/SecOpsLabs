@@ -1,6 +1,6 @@
 # Security Operations Lab 2
 
-Run Terraform on your laptop to create your own four-machine lab. The default region is Frankfurt (`eu-central-1`). A single `terraform apply` provisions the base operating systems, Session Manager connectivity, **and** the application stack from the [deployment plan](plan.md): Wazuh, TheHive, Caldera, Suricata, Sysmon/SysmonForLinux, and the Wazuh-to-TheHive integration all install themselves through EC2 user data on first boot.
+Run Terraform on your laptop to create your own four-machine lab. The default region is Frankfurt (`eu-central-1`). A single `terraform apply` provisions the base operating systems, Session Manager connectivity, **and** the application stack from the deployment plan: Wazuh, TheHive, Caldera, Suricata, Sysmon/SysmonForLinux, and the Wazuh-to-TheHive integration all install themselves through EC2 user data on first boot.
 
 | Role | Operating system | Instance | vCPU / RAM | Encrypted gp3 | Application |
 |---|---|---|---|---|---|
