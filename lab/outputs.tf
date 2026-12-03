@@ -17,6 +17,6 @@ output "application_urls" {
   value = {
     wazuh_dashboard = "https://${local.addresses.wazuh}/"
     thehive         = local.thehive_url
-    caldera         = "http://${local.addresses.thehive}:8888/"
+    caldera         = "https://${local.addresses.thehive}:8889/"
   }
 }

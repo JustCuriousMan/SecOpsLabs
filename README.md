@@ -365,7 +365,7 @@ kill <PID>
 | Windows Remote Desktop | `forward "$WINDOWS_ID" 3389 13389` | RDP client → `127.0.0.1:13389` |
 | Wazuh dashboard | `forward "$WAZUH_ID" 443 9443` | `https://localhost:9443` |
 | TheHive | `forward "$THEHIVE_ID" 8443 8443` | `https://localhost:8443` |
-| Caldera | `forward "$THEHIVE_ID" 8888 8888` | `http://localhost:8888` |
+| Caldera | `forward "$THEHIVE_ID" 8889 8889` | `https://localhost:8889` |
 
 Run `terraform output application_urls` for the exact addresses behind each tunnel.
 
@@ -438,7 +438,7 @@ before creating more than the trial's user limit.
   event the plan's acceptance checklist asks for; the Wazuh manager's local rule `100210`
   matches it.
 - **Suricata:** Login to the Linux machine and execute `curl -A "BlackSun" http://testmynids.org/uid/index.html`. After that execute `sudo cat /var/log/suricata/eve.json | jq 'select(.event_type=="alert")'` to see the alert for the prohibited user-agent.
-- **Caldera:** reachable from any lab machine at `http://10.72.0.11:8888` (use your `thehive` private IP), or from your laptop with `forward "$THEHIVE_ID" 8888 8888`. Sign in with the red or blue
+- **Caldera:** reachable over HTTPS (self-signed certificate) from any lab machine at `https://10.72.0.11:8889` (use your `thehive` private IP), or from your laptop with `forward "$THEHIVE_ID" 8889 8889`. Sign in with the red or blue
   credentials from `thehive.txt` above.
 
 ## Finish the lab

@@ -66,7 +66,7 @@ layout_thehive() {
     "$THEHIVE_DIR"/cassandra/data "$THEHIVE_DIR"/cassandra/logs \
     "$THEHIVE_DIR"/elasticsearch/data "$THEHIVE_DIR"/elasticsearch/logs \
     "$THEHIVE_DIR"/thehive/config "$THEHIVE_DIR"/thehive/data/files "$THEHIVE_DIR"/thehive/logs \
-    "$THEHIVE_DIR"/nginx/templates "$THEHIVE_DIR"/nginx/certs
+    "$THEHIVE_DIR"/nginx/templates "$THEHIVE_DIR"/nginx/caldera-templates "$THEHIVE_DIR"/nginx/certs
   # Cassandra runs as user 1000:1000 (see docker-compose.yml below); its image symlinks
   # /opt/cassandra/logs to /var/log/cassandra, so this bind mount also carries the GC log.
   chown -R 1000:1000 "$THEHIVE_DIR"/cassandra
@@ -89,6 +89,38 @@ generate_proxy_certificate() {
 
 write_thehive_config() {
   install "$LAB_DIR/thehive-nginx.conf.template" "$THEHIVE_DIR/nginx/templates/default.conf.template"
+
+  # TLS front end for Caldera, sharing the lab certificate. It runs on the host network
+  # so it can reach Caldera's loopback-only listener.
+  cat >"$THEHIVE_DIR/nginx/caldera-templates/default.conf.template" <<'CALDERA_NGINX'
+server {
+    listen ${SERVER_NAME}:8889 ssl;
+    listen 127.0.0.1:8889 ssl;
+    http2 on;
+    server_name ${SERVER_NAME};
+
+    ssl_certificate /etc/nginx/certs/server.crt;
+    ssl_certificate_key /etc/nginx/certs/server.key;
+    ssl_session_cache shared:SSL:1m;
+    ssl_session_timeout 10m;
+
+    proxy_read_timeout 600;
+    proxy_send_timeout 600;
+    client_max_body_size 2G;
+    proxy_buffering off;
+
+    location / {
+        proxy_pass http://127.0.0.1:8888;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_http_version 1.1;
+    }
+}
+CALDERA_NGINX
 
   # A rerun must keep the Elasticsearch password and TheHive secret the data was created with.
   if [ -f "$THEHIVE_DIR/.env" ] && [ -f "$THEHIVE_DIR/docker-compose.yml" ]; then
@@ -369,6 +401,21 @@ services:
     depends_on:
       - thehive
 
+  caldera-proxy:
+    image: "nginx:${nginx_image_version}"
+    container_name: caldera-proxy
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      SERVER_NAME: "${nginx_server_name}"
+    volumes:
+      - ./nginx/caldera-templates:/etc/nginx/templates
+      - ./nginx/certs:/etc/nginx/certs:ro
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
 networks:
   thehive-network:
 COMPOSE
@@ -510,11 +557,11 @@ private_ip = sys.argv[2]
 with open(f"{base_dir}/conf/default.yml", encoding="utf-8") as handle:
     config = yaml.safe_load(handle)
 
-# Listen on every interface: the SSM tunnel dials loopback, lab machines use the
-# private address. The security group admits only the lab subnet.
-config["host"] = "0.0.0.0"
+# Caldera itself stays on loopback; the caldera-proxy nginx terminates TLS on 8889
+# for the lab subnet and for the SSM tunnel.
+config["host"] = "127.0.0.1"
 config["port"] = 8888
-config["app.contact.http"] = f"http://{private_ip}:8888"
+config["app.contact.http"] = f"https://{private_ip}:8889"
 config["crypt_salt"] = secrets.token_hex(16)
 config["encryption_key"] = secrets.token_hex(16)
 config["users"] = {
@@ -577,7 +624,7 @@ LOGROTATE
 
   systemctl daemon-reload
   systemctl enable --now lab-caldera.service
-  record "caldera: $CALDERA_VERSION as a systemd service, UI on 0.0.0.0:8888 (lab subnet and SSM tunnel), agents contact http://$THEHIVE_PRIVATE_IP:8888, logs capped at 50M x5"
+  record "caldera: $CALDERA_VERSION as a systemd service, UI on 127.0.0.1:8888 behind the TLS proxy on https://$THEHIVE_PRIVATE_IP:8889, agents contact that URL, logs capped at 50M x5"
 }
 
 install_docker
@@ -612,6 +659,6 @@ if [ "$thehive_ok" -ne 1 ]; then
 fi
 
 record "thehive dashboard: https://$THEHIVE_PRIVATE_IP:8443/ (credentials in $THEHIVE_CREDENTIALS)"
-record "caldera ui: http://$THEHIVE_PRIVATE_IP:8888/ from the lab subnet, or http://127.0.0.1:8888/ over an SSM tunnel (credentials in $THEHIVE_CREDENTIALS)"
+record "caldera ui: https://$THEHIVE_PRIVATE_IP:8889/ from the lab subnet (self-signed), or https://127.0.0.1:8889/ over an SSM tunnel (credentials in $THEHIVE_CREDENTIALS)"
 record 'community license: request and activate manually, see plan.md section 4'
 finish_bootstrap
