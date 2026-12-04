@@ -20,7 +20,7 @@ machines = {
   }
   linux = {
     ami_parameter = "/aws/service/canonical/ubuntu/server/noble/stable/current/amd64/hvm/ebs-gp3/ami-id"
-    instance_type = "t3.medium"
+    instance_type = "t3.small"
     disk_gib      = 30
   }
 }

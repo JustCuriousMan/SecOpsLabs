@@ -7,7 +7,7 @@ Run Terraform on your laptop to create your own four-machine lab. The default re
 | `wazuh` | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 60 GiB | Wazuh all-in-one |
 | `thehive` | Ubuntu 24.04 | `t3a.large` | 2 / 8 GiB | 50 GiB | TheHive (Docker Compose) + Caldera |
 | `windows` | Windows Server 2022 Full Base (Desktop Experience) | `t3a.medium` | 2 / 4 GiB | 50 GiB | Wazuh agent + Sysmon |
-| `linux` | Ubuntu 24.04 | `t3a.medium` | 2 / 4 GiB | 30 GiB | Wazuh agent + Suricata + SysmonForLinux |
+| `linux` | Ubuntu 24.04 | `t3a.small` | 2 / 4 GiB | 30 GiB | Wazuh agent + Suricata + SysmonForLinux |
 
 All four machines share one subnet in your own VPC, each at a **fixed private IP** (`.10`–`.13`) so the bootstrap scripts can address each other without waiting on AWS-assigned addresses. The shared security group allows all subnet traffic, and the VPC's default network ACL permits it. This is an isolated single-student lab, so guest OS firewalls (`ufw`, Windows Defender Firewall) are left disabled rather than configured — only each service's own listener address (loopback vs. the lab subnet) controls reachability. Auto-assigned public IPv4 addresses and an internet gateway provide outbound connectivity. Laptop access goes through Session Manager. The security group has no internet ingress rules.
 
