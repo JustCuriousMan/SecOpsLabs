@@ -208,19 +208,28 @@ function Enable-labSyscollector {
         Write-labDie "no syscollector block in $OssecConf"
     }
 
-    $block = $match.Value
+    # Comments are dropped first so a commented-out element cannot be mistaken for a real one.
+    $block = [regex]::Replace($match.Value, '(?s)<!--.*?-->', '')
     $block = $block -replace '<disabled>\s*yes\s*</disabled>', '<disabled>no</disabled>'
     $block = $block -replace '<interval>[^<]*</interval>', '<interval>10m</interval>'
     $block = $block -replace '<scan_on_start>[^<]*</scan_on_start>', '<scan_on_start>yes</scan_on_start>'
     foreach ($item in 'os', 'packages', 'hotfixes') {
-        $block = $block -replace "<$item>\s*no\s*</$item>", "<$item>yes</$item>"
-        if ($block -notmatch "<$item>") {
-            $block = $block -replace '</wodle>', "  <$item>yes</$item>`r`n  </wodle>"
+        if ($block -match "<$item>") {
+            $block = $block -replace "<$item>[^<]*</$item>", "<$item>yes</$item>"
+        } else {
+            $block = $block -replace '(<wodle name="syscollector">)', "`$1`r`n    <$item>yes</$item>"
         }
     }
 
     $updated = $content.Substring(0, $match.Index) + $block + $content.Substring($match.Index + $match.Length)
     Set-Content -Path $OssecConf -Value $updated -NoNewline
+
+    $verify = [regex]::Match((Get-Content -Path $OssecConf -Raw), $pattern).Value
+    foreach ($item in 'packages', 'hotfixes') {
+        if ($verify -notmatch "<$item>yes</$item>") {
+            Write-labDie "syscollector <$item>yes</$item> missing from $OssecConf after update"
+        }
+    }
     Write-labRecord 'syscollector: packages and hotfixes inventory every 10m (vulnerability detection input)'
 }
 
