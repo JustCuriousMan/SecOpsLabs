@@ -1,0 +1,1 @@
+Use the infrastructure for lab_2.
